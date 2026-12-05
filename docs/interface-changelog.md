@@ -22,3 +22,16 @@
 - 新增 `decodeNetlist/loadNetlist` 和 `resolveNetlistPins`，按 COMP/NET 导入独立网表并解析到稳定焊盘 ID。
 - 新增线段间、点到多边形、线段到多边形距离及包围盒预筛。板文件的 D4.3 字段保持兼容。
 - 新增 `eda_board_demo` 和配套样例，供 B/C 用相同板数据联调。
+
+2026-11-16：C 的规则/算法接入 B 的应用接口（PR #12，已并入 `integration/eda`）。
+
+- `core/validation.h`：`Issue` / `IssueSeverity` / `issue_code::*` 作为封装、板级、层、覆铜共享的结果类型；`core/manufacturing_rules.*` 提供钻孔、环宽、阻焊、间距、丝印、线宽和板边阈值。
+- `app/manufacturing_services.*` 的 `ManufacturingValidationService` 实现 `IValidationService`：构造注入 `eda::FootprintResolver`；`validateFootprint` 调 `eda::validateFootprint`，`validateBoard` 调 `eda::validateBoardManufacturing` 并把 `eda::validateFootprint` 作为封装规则回调；`eda::Issue` 映射为 `ValidationIssue`，错误码以 `[CODE] message` 前缀写入消息，`padId` 保留；未注入 resolver 时返回失败而不是崩溃。
+- `app/manufacturing_services.*` 的 `LayerModelService` 实现 `ILayerService`：`model()` 仍返回扁平模型，供当时的层面板使用；另提供 `treeModel()` 两级树给 B-3；`ServiceRoles` 此时只有 `IdRole/NameRole/LayerIdRole/LayerColorRole/LayerTypeRole`。
+- `feat_pcb/drc_report.h`：`collectDrcIssues(const DrcResult&)` 和 `collectDrcIssues(const Board&, const FootprintResolver&, const DrcRules&)` 把 `violations`/`errors` 映射为 `DrcIssue`；`DrcIssueKind::Clearance` 对应间距违规，`Resolution` 对应封装/焊盘解析失败且 code 固定为 `DRC_RESOLVE_ERROR`，每条带 `refdes/padId/trackId/viaId/pourId` 以便定位。
+
+2026-11-16：B 的集成任务把适配器并入 `app/c_services.*`（PR #14，待合并）。
+
+- 删除 `app/manufacturing_services.*`，保留一份 `app/c_services.*`，避免同名类重复定义；校验适配保留注入 resolver、`[CODE] message` 前缀和空 resolver 兜底。
+- `LayerModelService::model()` 改为返回“组 → 层”两级树；`ServiceRoles` 增加 `IsGroupRole/GroupIdRole/StackOrderRole`，层行使用 `LayerIdRole/LayerColorRole/LayerTypeRole/StackOrderRole`；没有 Board 时退回 6 个标准层平铺。
+- `tests/tst_c_services.cpp` 改为包含 `app/c_services.h`，层断言从扁平列表改成两级树。
