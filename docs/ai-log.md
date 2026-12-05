@@ -19,3 +19,31 @@
 
 - 使用 Codex 核对整合分支和功能分支，恢复文档，更新根工程构建说明、板文件格式和两份 A 组报告正文。
 - Codex 协助调整 PowerShell 构建脚本并比较 B 的四处 core 修复。构建实测与移植复核分别记录在 verification.md 和 core-port-review.md。
+
+## 2026-11-02 · C 实验一（封装规则与模板）
+
+- 工具：Claude Code。请求：按三人分工完成实验一 C 的封装校验与标准模板。
+- 生成内容：`validateFootprint` 初稿、DIP-8/DIP-16/RAD-0.1/AXIAL-0.4 模板、`manufacturing_rules` 阈值、Qt Test 和 `footprint-spec.md`。
+- 人工修改：环宽按下限、非正方形圆被拒、稳定 `PadId`、模板生成后再跑制造校验。
+- 验证：MSVC v143 + Qt 6.11.1，`ctest` 通过；详见 `docs/report-lab1-C.md`。
+
+## 2026-11-09 · C 实验二（板级规则与算法）
+
+- 工具：Claude Code。请求：完成层组、布局、布线、覆铜、连通、DRC、网表导入和板级校验，并搭两份报告框架。
+- 生成内容：`feat_pcb` 各模块和对应 `tests/tst_*.cpp`，两份 C 报告正文骨架。
+- 人工修改：铜体距离扣走线宽度/过孔半径、THT 连所有铜层、`Instance.pos` 与包围盒转换、凹形板框、覆铜 `rebuild` 只校验不填充。
+- 验证：当时基线 `ctest 16/16`；详见 `docs/report-lab2-C.md`。
+
+## 2026-11-16 · C 服务适配与文档
+
+- 工具：Claude Code。请求：把 C 的校验和层模型接到 B 的 `IValidationService`/`ILayerService`，补 DRC 列表映射和测试。
+- 生成内容：`app/manufacturing_services`（PR #14 合并后并入 `app/c_services`）、`feat_pcb/drc_report`、`tests/tst_c_services.cpp`、`docs/C-模块与接口.md` 和两份报告正文。
+- 人工修改：服务角色重映射、错误码前缀 `[CODE] message`、空 resolver 兜底、测试改 `QTEST_MAIN` 并加 offscreen。
+- 验证：`integration/eda` 基线 `ctest 18/18`，共 265 个测试入口（264 个业务函数 + `b_gui` 的 `initTestCase`）；B 的集成分支 rebase 后仍 `18/18`。
+
+## 2026-12-05 · C 测试计划与文档核对
+
+- 工具：Claude Code。请求：按当前根工程核对测试计划，补齐团队 AI/接口记录。
+- 生成内容：`docs/test-plan.md` v2.0（18 个套件、265 个测试入口、GUI 已知缺口）、C 的 AI 记录和接口变更条目。
+- 人工修改：纠正旧路径、旧套件数和不可执行的 GUI 步骤；未改代码。
+- 验证：套件名和用例数对照 `CMakeLists.txt` 与 `tests/` 逐个核对。
