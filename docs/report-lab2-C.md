@@ -1,6 +1,6 @@
 # 实验二 印制电路板的绘制与电气连接——实验报告（C 框架）
 
-> 状态：正文已成稿，截图待补
+> 状态：正文已成稿，截图已补（2026-12-27）
 > 姓名：李家铭　班级：1601　学号：2025091601018
 > 本人角色：C（业务规则与算法）
 
@@ -13,7 +13,7 @@
 - 姓名：李家铭
 - 班级：1601
 - 学号：2025091601018
-- 日期：2026 年 11 月
+- 日期：2026 年 12 月
 
 ---
 
@@ -191,23 +191,23 @@ DRC 在铜体层面算距离：
 ctest --test-dir build --output-on-failure
 ```
 
-结果：`ctest 18/18` 通过，C 侧共 265 个测试入口。
+结果：`ctest 18/18` 通过，18 个套件共 272 个业务测试函数（含 `b_gui` 19 个 GUI 用例；`b_gui` 另有 1 个 `initTestCase` 入口）。
 
 ---
 
 ## 六、实验结果
 
-> 以下截图待补，至少 2 幅本人模块；可以共用演示板。
+截图由 `eda_gui --screenshot-dir docs/images/b-workflow` 在 Windows 原生平台按真实界面流程自动生成（2400×1400 示例板，导入 `COMP U1 example / COMP U2 example / NET N001 U1.1 U2.2`）。
 
 | 编号 | 内容 | 截图 |
 |---|---|---|
-| 图 1 | 层组面板：Top/Bottom/Mechanical、颜色、顺序 | 【待补】 |
-| 图 2 | 导入网表后的实例与网络任务列表 | 【待补】 |
-| 图 3 | 多选元件 → 自动布局，实例不重叠且在板框内 | 【待补】 |
-| 图 4 | L 形/Z 形手动布线，同网连通 | 【待补】 |
-| 图 5 | 覆铜区，异网走线被 DRC 拒绝 | 【待补】 |
-| 图 6 | DRC 列表：pad-track / track-track / 板边 | 【待补】 |
-| 图 7 | 保存 `.brd` 后重载，实例/走线/过孔/覆铜一致 | 【待补】 |
+| 图 1 | 层组面板：Top/Bottom/Mechanical、颜色、顺序 | ![图 1 层组与层树](images/b-workflow/01-layer-tree.png) |
+| 图 2 | 导入网表后的实例与连通检查：N001 未连通、2 个物理分量 | ![图 2 网表与连通检查](images/b-workflow/02-netlist-connectivity.png) |
+| 图 3 | 自动摆放：两个实例不重叠且在板框内 | ![图 3 自动摆放](images/b-workflow/03-auto-layout.png) |
+| 图 4 | Z_V 模式正交走线预览（虚线为 U1.1 到拐点的路径） | ![图 4 Z_V 走线预览](images/b-workflow/04-z-route.png) |
+| 图 5 | 顶层走线 → 过孔换底层 → U2.2 提交后连通检查通过；右侧为新建覆铜多边形 | ![图 5 跨层布线、连通与覆铜](images/b-workflow/05-copper-pour.png) |
+| 图 6 | DRC 列表：5 条间距违规（含演示加入的 `TRACK_TRACK_CLEARANCE` 实测 4.500 / 要求 7.874 mil） | ![图 6 DRC 结果](images/b-workflow/06-drc-results.png) |
+| 图 7 | 保存 `.brd` 后重载：2 个实例、2 条走线、1 个过孔、1 个覆铜一致 | ![图 7 保存并重载](images/b-workflow/07-save-reload.png) |
 
 数据结果：
 
@@ -215,8 +215,8 @@ ctest --test-dir build --output-on-failure
 - 布局：DIP-8 等元件在 2000×1000 板框内不重叠。
 - 布线：L/Z 点列严格正交，过孔换层后连通。
 - 连通：同网单连通、异网交叉短路、SMD/THT 层映射正确。
-- DRC：九类间距 + 板边，违规带 `refdes/padId/trackId/viaId/pourId`。
-- 覆铜：创建/编辑/删除/校验，板外/非法网络/间距拒绝。
+- DRC：九类间距 + 板边，违规带 `refdes/padId/trackId/viaId/pourId`。图 6 共 5 条：2 条 `PAD_TRACK_CLEARANCE`（未写 net 的已布走线与 N001 焊盘 U1.1、U2.2 接触，实测 0.000/要求 10.000 mil）和 2 条 `VIA_TRACK_CLEARANCE`（未写 net 的过孔与上下两段走线端点相接，实测 0.000/要求 7.874 mil）来自 `RouteTool` 生成的走线/过孔未携带 net 标签、DRC 不把空网络按同网跳过；另 1 条 `TRACK_TRACK_CLEARANCE`（实测 4.500/要求 7.874 mil）是演示时人为加入的冲突走线。`c_drc` 套件直接构造带 net 走线，不存在前 4 条。
+- 覆铜：创建/编辑/删除/校验，板外/非法网络/间距拒绝；图 5 为界面默认参数（未指定网络、间距 10 mil），指定网络/间距由 `CopperPourService` 和 `c_copper_pour` 套件验证。
 
 ---
 
@@ -249,6 +249,7 @@ DRC 的教训是“中心线不等于铜体”。焊盘到走线如果按中心�
 | 2026-11-02 | Claude Code | 板级模型/DRC/连通/布局/布线 | 初稿 | 修正铜体距离、同网/异层、板边、凹形板框 | ctest 通过 |
 | 2026-11-09 | Claude Code | 层组/覆铜/网表/报告框架 | 增量 | 修正 ID 回滚、标准层保护、失败原子性 | 模块测试通过 |
 | 2026-11-16 | Claude Code | 服务适配与 DRC 列表映射 | `ManufacturingValidationService`、`LayerModelService`、`collectDrcIssues` | 服务注入测试、层树/扁平角色断言、错误码前缀 | ctest 18/18 |
+| 2026-12-27 | Claude Code | 补实验二截图、改进工作流截图生成 | 工作流截图改为提交真实跨层走线并运行真实 DRC；补 7 张图与图注 | 核对每张图与实际界面，修正图注和 DRC 限制说明 | `eda_gui --screenshot-dir` 生成 7 张图，ctest 18/18 |
 
 > 详细记录见仓库 `docs/ai-log.md`（如团队统一维护）。
 
