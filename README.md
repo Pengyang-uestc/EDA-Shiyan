@@ -25,8 +25,9 @@
 
 - [团队统一约定 v1.1](docs/CONVENTIONS.md)
 - [定稿接口与文件格式](docs/DECISIONS.md)：单位、坐标、命名、所有权、错误处理、撤销边界、接口冻结与 Git 规范。
-
-> 约定文档目前是草案，待三人评审后冻结为 v1.0；冻结前以文末“仍需讨论”和 §0 的决策为准。
+- [测试计划 v2.1](docs/test-plan.md)：18 个 Qt Test 套件（272 个业务测试函数）与手工用例。
+- 实验报告：[实验一 A](docs/report-lab1-A.md) · [实验一 B](docs/report-lab1-B.md) · [实验一 C](docs/report-lab1-C.md) · [实验二 A](docs/report-lab2-A.md) · [实验二 B](docs/report-lab2-B.md) · [实验二 C](docs/report-lab2-C.md)
+- 模块说明：[A 使用与对接](docs/A-使用与对接.md) · [B 实现与验收](docs/B-实现与验收.md) · [C 模块与接口](docs/C-模块与接口.md)
 
 ## 项目目录
 
@@ -56,6 +57,13 @@ ctest --test-dir build --output-on-failure
 
 构建完成后，在同一终端执行 `./build/eda_gui.exe`。如 Qt 工具无法处理源码路径，可让 `scripts/build.ps1 -QtRoot $qt -Toolchain MSVC` 复制源码到新的纯 ASCII 路径并完成全量构建与测试。
 
+在 Windows 原生桌面会话中可重新生成报告截图（`offscreen` 下中文字体显示为方框）：
+
+```powershell
+.\build\eda_gui.exe --screenshot-dir docs\images\b-workflow
+.\build\eda_gui.exe --screenshot-lab1 docs\images\c-lab1
+```
+
 ## 数据层与对接
 
 - [本机运行与 B/C 接入](docs/A-使用与对接.md)
@@ -63,5 +71,7 @@ ctest --test-dir build --output-on-failure
 - [板文件格式](docs/board-format.md)
 - [接口变更记录](docs/interface-changelog.md)
 - [验证记录](docs/verification.md)
+- [封装规格提取表](docs/footprint-spec.md)
+- [AI 使用记录](docs/ai-log.md)
 
 入口是 `CMakeLists.txt`；核心库目标 `eda_core`，命令行演示 `eda_core_demo`，Qt Test 目标 `test_core`。
