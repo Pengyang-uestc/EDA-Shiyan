@@ -46,6 +46,10 @@ int main(int argc, char** argv) {
         QStringLiteral("screenshot-dir"),
         QStringLiteral("Save the seven B workflow screenshots into a directory and exit."), QStringLiteral("path"));
     parser.addOption(screenshotDirOption);
+    QCommandLineOption screenshotLab1Option(
+        QStringLiteral("screenshot-lab1"),
+        QStringLiteral("Save the four C lab-1 footprint screenshots into a directory and exit."), QStringLiteral("path"));
+    parser.addOption(screenshotLab1Option);
     QCommandLineOption boardDemoOption(QStringLiteral("board-demo"),
                                        QStringLiteral("Open the built-in PCB demonstration."));
     parser.addOption(boardDemoOption);
@@ -71,6 +75,13 @@ int main(int argc, char** argv) {
         const bool saved = window.captureWorkflowScreenshots(screenshotDir);
         qInfo("Workflow screenshots %s: %s", saved ? "saved" : "failed",
               qPrintable(QFileInfo(screenshotDir).absoluteFilePath()));
+        return saved ? 0 : 1;
+    }
+
+    const QString lab1Dir = parser.value(screenshotLab1Option);
+    if (!lab1Dir.isEmpty()) {
+        const bool saved = window.captureLab1Screenshots(lab1Dir);
+        qInfo("Lab1 screenshots %s: %s", saved ? "saved" : "failed", qPrintable(QFileInfo(lab1Dir).absoluteFilePath()));
         return saved ? 0 : 1;
     }
 
