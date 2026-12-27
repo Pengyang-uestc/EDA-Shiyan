@@ -3,9 +3,11 @@
 #include "app/demo_documents.h"
 #include "app/panels.h"
 #include "app/services.h"
+#include "core/geometry.h"
 #include "core/io.h"
 #include "core/library.h"
 #include "feat_fp/basic_commands.h"
+#include "feat_fp/footprint_templates.h"
 #include "feat_pcb/board_commands.h"
 #include "feat_pcb/connectivity.h"
 #include "feat_pcb/drc.h"
@@ -34,6 +36,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyle>
@@ -45,6 +48,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace {
 QDoubleSpinBox* dialogLength(QWidget* parent, double value, double minimum, double maximum) {
@@ -320,47 +324,89 @@ bool MainWindow::captureWorkflowScreenshots(const QString& directory) {
     if (!save(QStringLiteral("03-auto-layout.png")))
         return false;
 
-    m_routeMode = eda::OrthoMode::Z_H;
-    if (auto* mode = findChild<QAction*>(QStringLiteral("routeModeZhAction")))
+    const auto padWorld = [this](const QString& refdes, int pinNumber) -> std::optional<QPointF> {
+        if (!m_libraryService)
+            return std::nullopt;
+        for (const eda::Instance& instance : m_document.boardData().instances) {
+            if (instance.refdes != refdes)
+                continue;
+            const auto loaded = m_libraryService->load(instance.footprintId);
+            if (!loaded.status.ok || !loaded.value.has_value())
+                return std::nullopt;
+            for (const eda::Pad& pad : loaded.value->pads) {
+                if (pad.number == pinNumber)
+                    return eda::footprintToBoard(pad.pos, instance.pos, instance.rotationDeg, instance.side);
+            }
+            return std::nullopt;
+        }
+        return std::nullopt;
+    };
+    const auto routeStart = padWorld(QStringLiteral("U1"), 1);
+    const auto routeEnd = padWorld(QStringLiteral("U2"), 2);
+    if (!routeStart || !routeEnd)
+        return false;
+    // 走线上方的拐点：先向上绕开同排焊盘，再横向跨到 U2 上方，不穿过任何焊盘。
+    const QPointF bend(routeEnd->x(), routeStart->y() + 160.0);
+
+    m_routeMode = eda::OrthoMode::Z_V;
+    if (auto* mode = findChild<QAction*>(QStringLiteral("routeModeZvAction")))
         mode->setChecked(true);
     if (auto* route = findChild<QAction*>(QStringLiteral("routeToolAction")))
         route->trigger();
     if (auto* tool = dynamic_cast<RouteTool*>(m_canvas->tool())) {
-        tool->mousePress({QPointF(400, 400), Qt::LeftButton});
-        tool->mouseMove({QPointF(900, 700), Qt::NoButton});
+        tool->mousePress({*routeStart, Qt::LeftButton});
+        tool->mouseMove({bend, Qt::NoButton});
     }
     if (!save(QStringLiteral("04-z-route.png")))
         return false;
+
+    // 真正提交一次跨层布线：顶层 Z_V 到拐点 → 过孔换到底层 → 底层竖直到 U2.2，再跑连通检查。
+    if (auto* tool = dynamic_cast<RouteTool*>(m_canvas->tool())) {
+        tool->mousePress({bend, Qt::LeftButton});
+        tool->placeVia();
+        tool->mousePress({*routeEnd, Qt::LeftButton});
+        tool->finishRoute();
+    }
     m_canvas->clearTool();
+    if (!runConnectivityCheck())
+        return false;
 
     if (auto* pour = findChild<QAction*>(QStringLiteral("pourToolAction")))
         pour->trigger();
     if (m_canvas->tool()) {
-        m_canvas->tool()->mousePress({QPointF(350, 350), Qt::LeftButton});
-        m_canvas->tool()->mousePress({QPointF(850, 350), Qt::LeftButton});
-        m_canvas->tool()->mousePress({QPointF(850, 650), Qt::LeftButton});
-        m_canvas->tool()->mousePress({QPointF(850, 650), Qt::RightButton});
+        m_canvas->tool()->mousePress({QPointF(1500, 900), Qt::LeftButton});
+        m_canvas->tool()->mousePress({QPointF(2100, 900), Qt::LeftButton});
+        m_canvas->tool()->mousePress({QPointF(2100, 1250), Qt::LeftButton});
+        m_canvas->tool()->mousePress({QPointF(2100, 1250), Qt::RightButton});
     }
     if (!save(QStringLiteral("05-copper-pour.png")))
         return false;
 
+    // 在顶层水平走线上方 16.5 mil（间距 4.5 mil）加一条 N001 冲突走线，跑真实 DRC
+    // 得到可定位的间距违规列表；截完图后撤销，恢复到布线+覆铜状态再测保存重载。
     m_canvas->clearTool();
-    eda::DrcResult drcResult;
-    eda::DrcViolation violation;
-    violation.code = eda::drc_code::kTrackTrackClearance;
-    violation.message = tr("N001 与 GND 走线间距不足，示例用于展示列表定位");
-    violation.actualMil = 4.5;
-    violation.requiredMil = 7.874;
-    violation.netA = QStringLiteral("N001");
-    violation.netB = QStringLiteral("GND");
-    violation.trackIdA = 1;
-    violation.trackIdB = 3;
-    drcResult.violations.append(violation);
-    m_analysisPanel->showDrc(drcResult);
+    {
+        eda::Board before = m_document.boardData();
+        eda::Board after = before;
+        eda::Track conflict;
+        conflict.id = after.allocateTrackId();
+        conflict.layerId = eda::kTopCopper;
+        conflict.width = 12.0;
+        conflict.net = QStringLiteral("N001");
+        conflict.points = {QPointF(routeStart->x() + 40.0, routeStart->y() + 96.5),
+                           QPointF(routeStart->x() + 160.0, routeStart->y() + 96.5)};
+        if (!after.insertTrack(conflict))
+            return false;
+        auto* command = new ReplaceBoardCommand(&m_document, before, after, tr("添加间距冲突走线"));
+        if (!m_document.pushCommand(command).ok)
+            return false;
+    }
+    runDrcCheck();
     m_analysisDock->show();
     m_analysisDock->raise();
     if (!save(QStringLiteral("06-drc-results.png")))
         return false;
+    m_document.undo();
 
     const QString savedBoard = temporary.filePath(QStringLiteral("roundtrip.brd"));
     const auto resolver = [this](const QString& id) { return m_libraryService->load(id); };
@@ -370,10 +416,95 @@ bool MainWindow::captureWorkflowScreenshots(const QString& directory) {
     if (!restored.status.ok || !restored.value)
         return false;
     m_document.installBoard(*restored.value, savedBoard);
+    statusBar()->showMessage(tr("已重载 %1").arg(QFileInfo(savedBoard).fileName()), 4000);
     m_layerDock->raise();
     if (!save(QStringLiteral("07-save-reload.png")))
         return false;
     return true;
+}
+
+bool MainWindow::captureLab1Screenshots(const QString& directory) {
+    QDir target(directory);
+    if (!QDir().mkpath(directory))
+        return false;
+    resize(1380, 860);
+    show();
+    QApplication::processEvents();
+    const auto save = [&](const QString& name) {
+        QApplication::processEvents();
+        const QImage image = grab().toImage();
+        return !image.isNull() && image.save(target.filePath(name));
+    };
+
+    QTemporaryDir temporary(QDir::tempPath() + "/eda-lab1-XXXXXX");
+    if (!temporary.isValid())
+        return false;
+
+    const auto dip8 = eda::makeDip8Footprint();
+    if (!dip8.status.ok || !dip8.value.has_value() || dip8.value->pads.isEmpty())
+        return false;
+    const eda::Footprint templateFootprint = *dip8.value;
+    const eda::Pad originalPad = templateFootprint.pads.first();
+
+    m_document.installFootprint(templateFootprint);
+    m_document.setFilePath(temporary.filePath(QStringLiteral("dip8_w762.fp")));
+    setEditorMode(static_cast<int>(CanvasWidget::EditorMode::Select));
+    if (m_selectModeAction)
+        m_selectModeAction->setChecked(true);
+    if (m_propertyDock) {
+        m_propertyDock->show();
+        m_propertyDock->raise();
+    }
+    m_canvas->fitToView();
+    statusBar()->showMessage(tr("已载入 DIP-8 模板 %1").arg(templateFootprint.id), 4000);
+    if (!save(QStringLiteral("01-dip8-template.png")))
+        return false;
+
+    // 图 2：选中 1 脚焊盘，滚动属性面板让钻孔、阻焊、间距都入镜。
+    m_document.setSelection({ObjectRef{ObjectType::Pad, originalPad.id, {}, 0}});
+    QApplication::processEvents();
+    if (auto* scroll = findChild<QScrollArea*>(QStringLiteral("propertyScrollArea"))) {
+        scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+        QApplication::processEvents();
+    }
+    if (!save(QStringLiteral("02-pad-properties.png")))
+        return false;
+
+    // 图 3：把钻孔改成非法值后走真实保存路径，截取制造校验拦截对话框。
+    eda::Pad invalidPad = originalPad;
+    invalidPad.drill = 4.0;
+    eda::Footprint invalid = templateFootprint;
+    invalid.pads[0] = invalidPad;
+    applyEdit(templateFootprint, invalid, tr("修改焊盘钻孔"));
+    bool captured = false;
+    QTimer::singleShot(0, this, [&]() {
+        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (!box) {
+            qWarning("Lab1 screenshot: validation dialog did not appear");
+            return;
+        }
+        QApplication::processEvents();
+        captured = !box->grab().toImage().isNull() && box->grab().save(target.filePath(QStringLiteral("03-invalid-drill.png")));
+        box->accept();
+    });
+    m_saveAction->trigger();
+    if (!captured)
+        return false;
+
+    // 图 4：恢复合法焊盘，保存 .fp 后重新载入。
+    applyEdit(invalid, templateFootprint, tr("恢复焊盘钻孔"));
+    if (m_validationService && !m_validationService->validateFootprint(m_document.footprintData()).isEmpty())
+        return false;
+    m_saveAction->trigger();
+    if (!m_document.isClean() || m_document.filePath().isEmpty())
+        return false;
+    const auto reloaded = eda::loadFootprint(m_document.filePath());
+    if (!reloaded.status.ok || !reloaded.value.has_value())
+        return false;
+    m_document.installFootprint(*reloaded.value, m_document.filePath());
+    m_canvas->fitToView();
+    statusBar()->showMessage(tr("已重载 %1").arg(QFileInfo(m_document.filePath()).fileName()), 4000);
+    return save(QStringLiteral("04-save-reload.png"));
 }
 
 void MainWindow::applyStyle() {

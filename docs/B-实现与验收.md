@@ -39,35 +39,41 @@ PCB 画布绘制板框、层组、实例、走线、过孔和覆铜。层面板�
 | B-6 布线模式 | `HV`、`VH`、`Z_H`、`Z_V`，快捷键 `Alt+1` 至 `Alt+4` |
 | B-7 GUI 测试 | 层树、DRC、连通、过孔、布线模式和 B-1 回归用例已纳入 ctest |
 | B-8 截图素材 | `docs/images/b-workflow/` 下 7 张 PNG |
-| B-9 报告正文 | 本文档的界面、交互、心得和 AI 记录章节 |
+| B-9 报告正文 | `docs/report-lab1-B.md`、`docs/report-lab2-B.md`（2026-12-27 补齐） |
 
 ## 自动化命令
 
+按 README 在 Visual Studio x64 Developer PowerShell 中原地构建：
+
 ```powershell
-cmake -S . -B build -G Ninja `
-  -DCMAKE_CXX_COMPILER=g++.exe `
-  -DCMAKE_PREFIX_PATH=C:/Qt/6.11.1/mingw_64
-cmake --build build --parallel 4
+$qt = 'D:/Qt/6.11.1/msvc2022_64'
+$env:Path = "$qt/bin;$env:Path"
+cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=cl "-DCMAKE_PREFIX_PATH=$qt" -DCMAKE_BUILD_TYPE=Release
+cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-全量截图：
+源码路径含中文时可用 `scripts\build.ps1 -QtRoot $qt -Toolchain MSVC`；该脚本把源码复制到新的纯 ASCII `WorkRoot` 并在其中构建和测试，产物不在仓库的 `build` 目录。
+
+全量截图（Windows 原生平台，保证中文字体；`QT_QPA_PLATFORM=offscreen` 下中文会显示为方框）：
 
 ```powershell
 .\build\eda_gui.exe --screenshot-dir .\docs\images\b-workflow
 ```
 
-2026-11-16 最终验证使用 Qt 6.11.1 MinGW 64 位、GCC 13.1.0 和 Ninja。重新配置并编译 126 个构建步骤后，`ctest` 17/17 通过；其中 `b_gui` 为 21 passed，0 failed，包含 19 个业务用例和 init/cleanup。
+2026-11-16 验证使用 Qt 6.11.1 MinGW 64 位、GCC 13.1.0 和 Ninja，`ctest` 17/17 通过。2026-12-27 在合并候选上使用 Qt 6.11.1 MSVC 2022 x64（MSVC 19.44，v143）、Ninja 和 Release 重新配置并全量构建，`ctest` 18/18 通过，`b_gui` 19 个业务用例全部通过（另有 `initTestCase` 入口）。
 
 截图文件：
 
 - `01-layer-tree.png`：两级层组树与 PCB 示例
-- `02-netlist-connectivity.png`：网表导入后的连通结果
+- `02-netlist-connectivity.png`：网表导入后的连通结果（N001 未连通、2 个物理分量）
 - `03-auto-layout.png`：自动摆放后的实例布局
-- `04-z-route.png`：`Z_H` 布线预览
-- `05-copper-pour.png`：覆铜多边形
-- `06-drc-results.png`：DRC 违规列表
-- `07-save-reload.png`：保存并重载后的界面
+- `04-z-route.png`：`Z_V` 布线预览（U1.1 到拐点）
+- `05-copper-pour.png`：跨层走线（顶层 + 过孔 + 底层）提交后连通通过，右侧为新建覆铜多边形
+- `06-drc-results.png`：真实 DRC 违规列表（含演示加入的 1 条 `TRACK_TRACK_CLEARANCE`）
+- `07-save-reload.png`：保存并重载后的界面（2 实例、2 走线、1 过孔、1 覆铜）
+
+截图流程在 2026-12-27 改为提交真实跨层走线并运行真实 DRC。`RouteTool` 生成的走线/过孔未携带 net 标签：图 6 中 2 条 `PAD_TRACK_CLEARANCE` 是已布走线与 N001 焊盘 U1.1、U2.2 接触，2 条 `VIA_TRACK_CLEARANCE` 是过孔与上下两段走线端点相接；它们都按“未分配网络”处理，属于当前限制。
 
 ## 心得体会
 
@@ -84,3 +90,4 @@ ctest --test-dir build --output-on-failure
 - 使用编译错误定位服务适配器的生命周期、Qt 模型角色和测试类型问题。
 - 使用 Qt Test 逐项验证层树增删改、DRC/连通列表、过孔换层、四种正交模式和旧功能回归。
 - 使用 `--screenshot-dir` 生成七张原生 Windows 截图，并逐张检查布局、字体、遮挡和内容。
+- 2026-12-27：把工作流截图改为真实跨层布线 + 真实 DRC，补 `report-lab1-B.md`、`report-lab2-B.md`。
