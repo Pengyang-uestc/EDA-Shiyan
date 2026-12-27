@@ -52,3 +52,11 @@
 - 此结果覆盖整合基线。B 的 `a12cffd` 根路径移植完成后，需要在合并候选上重新跑全套。
 
 随后在合并 C 交付后的 `integration/eda@caf516b` 上，从新目录使用同一套 MSVC、Qt 及 Release 配置重跑。Ninja 完成 131 步，CTest 18/18 套件通过（4.74 秒）。新增的第 18 套件为 `c_services`。本次基线仍早于 B 的根路径移植。
+
+## 2026-12-27 最终基线验证（PR #14 / #16 合并后）
+
+- 基线 `integration/eda@d3b66b6`（PR #14 合并 `7b63f2c`、PR #16 合并 `d3b66b6`）。合入 `main` 时，`main@a12cffd` 对旧嵌套目录 `EDA-Shiyan-B-实验二/` 的 5 处 modify/delete 冲突按“修复已移植到根工程、删除嵌套目录”处理，合并结果与 `integration/eda@d3b66b6` 同树。
+- Windows 11、MSVC 19.44（v143）、Qt 6.11.1 MSVC 2022 x64、Ninja、Release，在干净目录原地 cmake 配置并全量构建。
+- Ninja 完成 131 步，生成 `eda_gui.exe`；`ctest` 18/18 套件通过（3.13 秒，含 offscreen 的 `b_gui`）。业务测试函数共 272 个（`b_gui` 19、`c_layer_service` 11、`c_services` 6）。
+- `eda_gui --screenshot-dir` 在 Windows 原生平台生成 7 张实验二工作流截图，`--screenshot-lab1` 生成 4 张实验一截图，对应 `docs/images/b-workflow/`、`docs/images/c-lab1/`；`offscreen` 下中文字体显示为方框，截图需原生平台运行。
+- 已知限制：`RouteTool`/`ViaTool` 生成的走线与过孔未回填 net 标签，DRC 会按未分配网络与接触对象报零间距违规；实验二报告图 6 已说明。
