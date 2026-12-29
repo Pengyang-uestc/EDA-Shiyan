@@ -134,7 +134,7 @@ ctest --test-dir build --output-on-failure
 | 图 2 | `examples/board-demo.brd` 内容（样例文件渲染图）：`EDA-BRD 1` 头、层组与板层记录 | ![图 2 EDA-BRD 1 文件记录](images/a-lab2/02-brd-format.png) |
 | 图 3 | GUI 中保存 `.brd` 后由 `loadBoard` 重载（界面截图）：2 个实例、2 条走线、1 个过孔、1 个覆铜保持一致 | ![图 3 保存并重载](images/b-workflow/07-save-reload.png) |
 
-图 1、图 2 由 `eda_board_demo` 的实际 stdout 与 `board-demo.brd` 原文渲染为图片（非终端窗口截图）；图 3 为 GUI 实际运行截图。
+图 1、图 2 由 `eda_board_demo` 的实际 stdout 与 `board-demo.brd` 原文渲染为图片（非终端窗口截图），可用 `python scripts/render_report_images.py` 重新生成；图 3 为 GUI 实际运行截图。
 
 数据结果：
 

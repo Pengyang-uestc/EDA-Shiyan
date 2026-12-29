@@ -12,9 +12,14 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QImage>
+#include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QSpinBox>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -280,6 +285,174 @@ class GuiTest : public QObject {
         const QImage loaded(path);
         QVERIFY(!loaded.isNull());
         QVERIFY(loaded.size().width() >= 1000);
+    }
+
+    void libraryFilterMatchesId() {
+        QTemporaryDir directory(QDir::currentPath() + "/b-filter-XXXXXX");
+        QVERIFY(directory.isValid());
+        LocalLibraryService library(directory.path());
+        QVERIFY(seedExampleIfEmpty(library).ok);
+        LayerModelService layers;
+        ManufacturingValidationService validation(
+            [&](const QString& id) { return library.load(id); });
+        MainWindow window(&library, &layers, &validation);
+        auto* search = window.findChild<QLineEdit*>(QStringLiteral("librarySearchEdit"));
+        auto* view = window.findChild<QTreeView*>(QStringLiteral("libraryTree"));
+        QVERIFY(search && view);
+        QVERIFY(view->model()->rowCount() >= 1);
+        search->setText(QStringLiteral("example"));
+        QCOMPARE(view->model()->rowCount(), 1);
+        search->setText(QStringLiteral("集成测试"));
+        QCOMPARE(view->model()->rowCount(), 1);
+        search->setText(QStringLiteral("不存在的封装"));
+        QCOMPARE(view->model()->rowCount(), 0);
+        search->clear();
+        QVERIFY(view->model()->rowCount() >= 1);
+    }
+
+    void placeToolRespectsSelection() {
+        QTemporaryDir directory(QDir::currentPath() + "/b-place-XXXXXX");
+        QVERIFY(directory.isValid());
+        LocalLibraryService library(directory.path());
+        QVERIFY(seedExampleIfEmpty(library).ok);
+        Document document;
+        const eda::Board original = exampleBoard();
+        document.installBoard(original);
+        document.setActiveLayer(eda::kTopCopper);
+        document.setSelection({ObjectRef{ObjectType::Instance, eda::kInvalidId, QStringLiteral("U2"), 0}});
+        PlaceTool tool([&](const QString& id) { return library.load(id); });
+        tool.activate(&document);
+        tool.mousePress({QPointF(1200, 300), Qt::LeftButton});
+        const eda::Board after = document.boardData();
+        QCOMPARE(after.instances[0].pos, original.instances[0].pos);
+        QVERIFY(after.instances[1].pos != original.instances[1].pos);
+        QVERIFY(document.canUndo());
+        document.undo();
+        QCOMPARE(document.boardData().instances[1].pos, original.instances[1].pos);
+
+        // 陈旧选择（refdes 不存在）不应退化为重排全部实例。
+        document.setSelection({ObjectRef{ObjectType::Instance, eda::kInvalidId, QStringLiteral("U404"), 0}});
+        tool.activate(&document);
+        tool.mousePress({QPointF(1200, 300), Qt::LeftButton});
+        QCOMPARE(document.boardData().instances[0].pos, original.instances[0].pos);
+        QCOMPARE(document.boardData().instances[1].pos, original.instances[1].pos);
+        QVERIFY(!document.canUndo());
+    }
+
+    void routeToolAssignsPadNet() {
+        Document document;
+        eda::Board board = emptyBoardTemplate();
+        board.instances.append(
+            {QStringLiteral("U1"), QStringLiteral("example"), QPointF(520, 520), 0.0, eda::BoardSide::Top});
+        board.nets.append(
+            {QStringLiteral("N001"), {{QStringLiteral("U1"), 1}, {QStringLiteral("U1"), 2}}});
+        document.installBoard(board);
+        document.setActiveLayer(eda::kTopCopper);
+        const eda::FootprintResolver resolver = [](const QString&) -> eda::Result<eda::Footprint> {
+            return {eda::Status::success(), eda::exampleFootprint()};
+        };
+        RouteTool tool(eda::OrthoMode::HV, resolver);
+        tool.activate(&document);
+        tool.mousePress({QPointF(520, 520), Qt::LeftButton});
+        tool.mousePress({QPointF(520, 800), Qt::LeftButton});
+        tool.placeVia();
+        tool.finishRoute();
+        const eda::Board after = document.boardData();
+        QCOMPARE(after.tracks.size(), 1);
+        QCOMPARE(after.tracks.first().net, QStringLiteral("N001"));
+        QCOMPARE(after.vias.size(), 1);
+        QCOMPARE(after.vias.first().net, QStringLiteral("N001"));
+    }
+
+    void viaToolAssignsPadNet() {
+        Document document;
+        eda::Board board = emptyBoardTemplate();
+        board.instances.append(
+            {QStringLiteral("U1"), QStringLiteral("example"), QPointF(520, 520), 0.0, eda::BoardSide::Top});
+        board.nets.append(
+            {QStringLiteral("N001"), {{QStringLiteral("U1"), 1}, {QStringLiteral("U1"), 2}}});
+        document.installBoard(board);
+        document.setActiveLayer(eda::kTopCopper);
+        const eda::FootprintResolver resolver = [](const QString&) -> eda::Result<eda::Footprint> {
+            return {eda::Status::success(), eda::exampleFootprint()};
+        };
+        ViaTool tool(resolver);
+        tool.activate(&document);
+        tool.mousePress({QPointF(520, 520), Qt::LeftButton});
+        QCOMPARE(document.boardData().vias.size(), 1);
+        QCOMPARE(document.boardData().vias.first().net, QStringLiteral("N001"));
+    }
+
+    void templatesHaveGuiEntry() {
+        QTemporaryDir directory(QDir::currentPath() + "/b-template-XXXXXX");
+        QVERIFY(directory.isValid());
+        LocalLibraryService library(directory.path());
+        LayerModelService layers;
+        ManufacturingValidationService validation(
+            [&](const QString& id) { return library.load(id); });
+        MainWindow window(&library, &layers, &validation);
+        auto* dip8 = window.findChild<QAction*>(QStringLiteral("templateDip8Action"));
+        QVERIFY(dip8);
+        QVERIFY(window.findChild<QAction*>(QStringLiteral("templateDip16Action")));
+        QVERIFY(window.findChild<QAction*>(QStringLiteral("templateRadAction")));
+        QVERIFY(window.findChild<QAction*>(QStringLiteral("templateAxialAction")));
+        dip8->trigger();
+        QCOMPARE(window.document()->mode(), Document::Mode::Footprint);
+        QCOMPARE(window.document()->footprintData().id, QStringLiteral("dip8_w762"));
+        QVERIFY(!window.document()->footprintData().pads.isEmpty());
+    }
+
+    void propertyPanelEditsInstanceAndPour() {
+        QTemporaryDir directory(QDir::currentPath() + "/b-props-XXXXXX");
+        QVERIFY(directory.isValid());
+        LocalLibraryService library(directory.path());
+        QVERIFY(seedExampleIfEmpty(library).ok);
+        LayerModelService layers;
+        ManufacturingValidationService validation(
+            [&](const QString& id) { return library.load(id); });
+        MainWindow window(&library, &layers, &validation);
+        QVERIFY(window.loadExampleBoard());
+        auto* document = window.document();
+        auto* rotation = window.findChild<QDoubleSpinBox*>(QStringLiteral("instanceRotationSpin"));
+        auto* side = window.findChild<QComboBox*>(QStringLiteral("instanceSideCombo"));
+        auto* applyInstance = window.findChild<QPushButton*>(QStringLiteral("applyInstanceProperties"));
+        QVERIFY(rotation && side && applyInstance);
+        document->setSelection({ObjectRef{ObjectType::Instance, eda::kInvalidId, QStringLiteral("U2"), 0}});
+        rotation->setValue(90.0);
+        side->setCurrentIndex(side->findData(static_cast<int>(eda::BoardSide::Top)));
+        applyInstance->click();
+        auto findInstance = [&](const QString& refdes) -> const eda::Instance* {
+            for (const eda::Instance& instance : document->boardData().instances) {
+                if (instance.refdes == refdes)
+                    return &instance;
+            }
+            return nullptr;
+        };
+        QVERIFY(findInstance(QStringLiteral("U2")));
+        QCOMPARE(findInstance(QStringLiteral("U2"))->rotationDeg, 90.0);
+        QCOMPARE(findInstance(QStringLiteral("U2"))->side, eda::BoardSide::Top);
+        QVERIFY(document->canUndo());
+        document->undo();
+        QCOMPARE(findInstance(QStringLiteral("U2"))->rotationDeg, 180.0);
+        QCOMPARE(findInstance(QStringLiteral("U2"))->side, eda::BoardSide::Bottom);
+
+        auto* net = window.findChild<QLineEdit*>(QStringLiteral("pourNetEdit"));
+        auto* clearance = window.findChild<QDoubleSpinBox*>(QStringLiteral("pourClearanceSpin"));
+        auto* priority = window.findChild<QSpinBox*>(QStringLiteral("pourPrioritySpin"));
+        auto* applyPour = window.findChild<QPushButton*>(QStringLiteral("applyPourProperties"));
+        QVERIFY(net && clearance && priority && applyPour);
+        document->setSelection({ObjectRef{ObjectType::Pour, eda::kInvalidId, {}, 1}});
+        net->setText(QStringLiteral("N001"));
+        clearance->setValue(15.0);
+        priority->setValue(2);
+        applyPour->click();
+        QCOMPARE(document->boardData().pours.first().net, QStringLiteral("N001"));
+        QCOMPARE(document->boardData().pours.first().clearance, 15.0);
+        QCOMPARE(document->boardData().pours.first().priority, 2);
+        document->undo();
+        QCOMPARE(document->boardData().pours.first().net, QStringLiteral("GND"));
+        QCOMPARE(document->boardData().pours.first().clearance, 12.0);
+        QCOMPARE(document->boardData().pours.first().priority, 0);
     }
 
     void servicesDrivePanels() {

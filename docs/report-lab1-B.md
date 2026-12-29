@@ -134,7 +134,7 @@
 ctest --test-dir build --output-on-failure
 ```
 
-结果：18 个套件全部通过，其中 `b_gui` 19 个业务用例通过（另有 `initTestCase` 入口）。
+结果：18 个套件全部通过，其中 `b_gui` 25 个业务用例通过（另有 `initTestCase` 入口）。
 
 ---
 

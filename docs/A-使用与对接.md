@@ -4,26 +4,21 @@
 
 ## 本机运行
 
-组内构建基线按 [CONVENTIONS.md](CONVENTIONS.md) D2 使用 Qt 6.11.1 + MSVC v143。当前机器安装的是 Qt 6.11.1 MinGW 套件，本次本地测试使用它和 GCC 13.1；MinGW 只作为验证，不能代替组内指定的 MSVC 构建验收。MSVC 必须搭配 MSVC 版 Qt，不能链接 MinGW 版 Qt。
+组内构建基线按 [CONVENTIONS.md](CONVENTIONS.md) D2 使用 Qt 6.11.1 MSVC 2022 x64（v143）套件 + Ninja + Release。MSVC 必须搭配 MSVC 版 Qt，不能链接 MinGW 版 Qt；历史 MinGW 验证只作早期记录，不代替 MSVC 验收。
 
-本机 moc 在中文绝对路径中失败。推荐把 GitHub 仓库 clone 到英文路径，例如 `F:/Develop/EDA-Shiyan`。保留当前中文目录时，在 PowerShell 执行：
+源码位于英文路径（如 `D:/EDA-Shiyan`）时，在已执行 `vcvars64.bat` 且 Qt `bin` 在 PATH 的终端原地构建：
 
 ```powershell
-cd 'F:/EDA实验课/实验一'
-./scripts/build.ps1 -QtRoot 'E:/LeStoreDownload/6.11.1/mingw_64' -CompilerBin 'E:/LeStoreDownload/Tools/mingw1310_64/bin' -CMake 'E:/LeStoreDownload/Tools/CMake_64/bin/cmake.exe' -Ninja 'E:/LeStoreDownload/Tools/Ninja/ninja.exe'
+$qt = 'D:/Qt/6.11.1/msvc2022_64'
+$env:Path = "$qt/bin;$env:Path"
+cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=cl "-DCMAKE_PREFIX_PATH=$qt" -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
-脚本将源码复制到新的英文临时目录，构建、运行测试、运行保存/重载演示，并打印结果位置；不覆盖源码，不更改系统 PATH，不删除已有目录。修改源码后重新运行即可。Qt Creator 直接构建请使用英文项目路径。
+本机 moc/CMake 在中文绝对路径下曾出现异常；源码保留在中文目录时使用 `scripts/build.ps1 -QtRoot <Qt kit> -Toolchain MSVC`，脚本把源码复制到新的纯 ASCII `WorkRoot` 构建并运行测试，不覆盖源码。GUI 测试由 CMake 设置 `QT_QPA_PLATFORM=offscreen`；批量截图入口需在 Windows 原生桌面会话运行（`offscreen` 下中文显示为方框）。
 
-其他机器在匹配编译器、CMake、Ninja、Qt bin 已配置的终端：
-
-```text
-cmake --preset dev -DCMAKE_PREFIX_PATH=<Qt kit directory>
-cmake --build --preset dev
-ctest --preset dev
-```
-
-Windows 运行测试/演示时，PATH 必须包含对应 Qt bin 和编译器运行库目录。
+Windows 运行测试/演示时，PATH 必须包含对应 Qt bin 和编译器运行库目录。完整验证记录见 [verification.md](verification.md)。
 
 ## B 的接入
 
@@ -117,4 +112,4 @@ NET N001 U1.1 U2.2
 
 目标仓库： https://github.com/Pengyang-uestc/EDA-Shiyan
 
-本目录保留从仓库读取的 README 和 CONVENTIONS，并新增 A 的实现。提交前由本人理解代码、由 B/C 核对公开接口；不要直接覆盖 main。建议个人分支 `feature/pengyang-core`，PR 指向 dev（如团队尚未创建 dev，先由仓库维护者建立）。
+当前流程：实验一/二代码已在 `main` 统一集成（历史 `integration/eda` 已合并）。后续修改从最新 `main` 建个人分支，完成后开 PR 指向 `main`，由其他成员核对公开接口与测试结果后合并；不要直接覆盖 `main`。提交前由本人理解代码、核对报告中的身份信息。

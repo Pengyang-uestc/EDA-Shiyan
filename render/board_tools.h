@@ -34,7 +34,8 @@ class PlaceTool : public BoardTool {
 
 class RouteTool : public BoardTool {
   public:
-    explicit RouteTool(eda::OrthoMode mode = eda::OrthoMode::HV);
+    explicit RouteTool(eda::OrthoMode mode = eda::OrthoMode::HV,
+                       eda::FootprintResolver resolver = {});
     void activate(DocumentContext* context) override;
     void mousePress(const ToolEvent& event) override;
     void mouseMove(const ToolEvent& event) override;
@@ -54,16 +55,20 @@ class RouteTool : public BoardTool {
     eda::LayerId m_layer = eda::kTopCopper;
     eda::LayerId m_initialLayer = eda::kTopCopper;
     eda::OrthoMode m_mode = eda::OrthoMode::HV;
+    eda::FootprintResolver m_resolver;
+    QString m_net;
     std::optional<eda::Board> m_before;
     eda::Board m_session;
 };
 
 class ViaTool : public BoardTool {
   public:
+    explicit ViaTool(eda::FootprintResolver resolver = {});
     void mousePress(const ToolEvent& event) override;
 
   private:
     eda::LayerId alternateCopperLayer() const;
+    eda::FootprintResolver m_resolver;
 };
 
 class PourTool : public BoardTool {

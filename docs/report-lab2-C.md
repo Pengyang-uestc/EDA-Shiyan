@@ -191,13 +191,13 @@ DRC 在铜体层面算距离：
 ctest --test-dir build --output-on-failure
 ```
 
-结果：`ctest 18/18` 通过，18 个套件共 272 个业务测试函数（含 `b_gui` 19 个 GUI 用例；`b_gui` 另有 1 个 `initTestCase` 入口）。
+结果：`ctest 18/18` 通过，18 个套件共 279 个业务测试函数（含 `b_gui` 25 个 GUI 用例；`b_gui` 另有 1 个 `initTestCase` 入口）。
 
 ---
 
 ## 六、实验结果
 
-截图由 `eda_gui --screenshot-dir docs/images/b-workflow` 在 Windows 原生平台按真实界面流程自动生成（2400×1400 示例板，导入 `COMP U1 example / COMP U2 example / NET N001 U1.1 U2.2`）。
+截图由 `eda_gui --screenshot-dir docs/images/b-workflow` 在 Windows 原生平台按真实界面流程自动生成（2026-12-29 重新生成）（2400×1400 示例板，导入 `COMP U1 example / COMP U2 example / NET N001 U1.1 U2.2`）。
 
 | 编号 | 内容 | 截图 |
 |---|---|---|
@@ -206,7 +206,7 @@ ctest --test-dir build --output-on-failure
 | 图 3 | 自动摆放：两个实例不重叠且在板框内 | ![图 3 自动摆放](images/b-workflow/03-auto-layout.png) |
 | 图 4 | Z_V 模式正交走线预览（虚线为 U1.1 到拐点的路径） | ![图 4 Z_V 走线预览](images/b-workflow/04-z-route.png) |
 | 图 5 | 顶层走线 → 过孔换底层 → U2.2 提交后连通检查通过；右侧为新建覆铜多边形 | ![图 5 跨层布线、连通与覆铜](images/b-workflow/05-copper-pour.png) |
-| 图 6 | DRC 列表：5 条间距违规（含演示加入的 `TRACK_TRACK_CLEARANCE` 实测 4.500 / 要求 7.874 mil） | ![图 6 DRC 结果](images/b-workflow/06-drc-results.png) |
+| 图 6 | DRC 列表：1 条故意加入的 `TRACK_TRACK_CLEARANCE`（实测 4.500 / 要求 7.874 mil） | ![图 6 DRC 结果](images/b-workflow/06-drc-results.png) |
 | 图 7 | 保存 `.brd` 后重载：2 个实例、2 条走线、1 个过孔、1 个覆铜一致 | ![图 7 保存并重载](images/b-workflow/07-save-reload.png) |
 
 数据结果：
@@ -215,8 +215,8 @@ ctest --test-dir build --output-on-failure
 - 布局：DIP-8 等元件在 2000×1000 板框内不重叠。
 - 布线：L/Z 点列严格正交，过孔换层后连通。
 - 连通：同网单连通、异网交叉短路、SMD/THT 层映射正确。
-- DRC：九类间距 + 板边，违规带 `refdes/padId/trackId/viaId/pourId`。图 6 共 5 条：2 条 `PAD_TRACK_CLEARANCE`（未写 net 的已布走线与 N001 焊盘 U1.1、U2.2 接触，实测 0.000/要求 10.000 mil）和 2 条 `VIA_TRACK_CLEARANCE`（未写 net 的过孔与上下两段走线端点相接，实测 0.000/要求 7.874 mil）来自 `RouteTool` 生成的走线/过孔未携带 net 标签、DRC 不把空网络按同网跳过；另 1 条 `TRACK_TRACK_CLEARANCE`（实测 4.500/要求 7.874 mil）是演示时人为加入的冲突走线。`c_drc` 套件直接构造带 net 走线，不存在前 4 条。
-- 覆铜：创建/编辑/删除/校验，板外/非法网络/间距拒绝；图 5 为界面默认参数（未指定网络、间距 10 mil），指定网络/间距由 `CopperPourService` 和 `c_copper_pour` 套件验证。
+- DRC：九类间距 + 板边，违规带 `refdes/padId/trackId/viaId/pourId`。图 6 只有 1 条 `TRACK_TRACK_CLEARANCE`（实测 4.500/要求 7.874 mil），是演示时人为加入的未分配网络冲突走线；布线工具生成的走线/过孔从起点焊盘继承 `N001`，不再出现 PAD_TRACK/VIA_TRACK 零间距误报。
+- 覆铜：创建/编辑/删除/校验，板外/非法网络/间距拒绝；图 5 为界面默认参数（未指定网络、间距 10 mil），创建后可在属性面板编辑网络/间距/优先级（`CopperPourService::setNet/setClearance/setPriority` 校验后作为撤销命令提交），同网接入由 `c_copper_pour` 套件验证。
 
 ---
 

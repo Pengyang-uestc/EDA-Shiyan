@@ -10,6 +10,7 @@
 #include "feat_fp/footprint_templates.h"
 #include "feat_pcb/board_commands.h"
 #include "feat_pcb/connectivity.h"
+#include "feat_pcb/copper_pour.h"
 #include "feat_pcb/drc.h"
 #include "feat_pcb/layer_service.h"
 #include "render/board_tools.h"
@@ -492,7 +493,7 @@ bool MainWindow::captureWorkflowScreenshots(const QString& directory) {
     if (!save(QStringLiteral("05-copper-pour.png")))
         return false;
 
-    // 在顶层水平走线上方 16.5 mil（间距 4.5 mil）加一条 N001 冲突走线，跑真实 DRC
+    // 在顶层水平走线上方 16.5 mil（间距 4.5 mil）加一条未分配网络的冲突走线（与 N001 异网），跑真实 DRC
     // 得到可定位的间距违规列表；截完图后撤销，恢复到布线+覆铜状态再测保存重载。
     m_canvas->clearTool();
     {
@@ -502,7 +503,7 @@ bool MainWindow::captureWorkflowScreenshots(const QString& directory) {
         conflict.id = after.allocateTrackId();
         conflict.layerId = eda::kTopCopper;
         conflict.width = 12.0;
-        conflict.net = QStringLiteral("N001");
+        conflict.net.clear();
         conflict.points = {QPointF(routeStart->x() + 40.0, routeStart->y() + 96.5),
                            QPointF(routeStart->x() + 160.0, routeStart->y() + 96.5)};
         if (!after.insertTrack(conflict))
@@ -1021,6 +1022,31 @@ void MainWindow::createActions() {
     m_modeGroup->addAction(polygonMode);
     m_footprintOnlyActions << lineMode << rectMode << polygonMode;
 
+    auto addTemplateAction = [this](const QString& label, const QString& objectName, auto maker) {
+        auto* action = new QAction(label, this);
+        action->setObjectName(objectName);
+        connect(action, &QAction::triggered, this, [this, maker] {
+            if (!maybeSave())
+                return;
+            const auto made = maker();
+            if (!made.status.ok || !made.value.has_value()) {
+                QMessageBox::critical(this, tr("模板新建失败"), made.status.message);
+                return;
+            }
+            m_document.installFootprint(*made.value);
+            setEditorMode(static_cast<int>(CanvasWidget::EditorMode::Select));
+            m_selectModeAction->setChecked(true);
+            m_canvas->fitToView();
+            statusBar()->showMessage(tr("已从模板新建封装 %1").arg(made.value->id), 4000);
+        });
+        m_footprintOnlyActions.append(action);
+        return action;
+    };
+    addTemplateAction(tr("DIP-8 模板"), QStringLiteral("templateDip8Action"), [] { return eda::makeDip8Footprint(); });
+    addTemplateAction(tr("DIP-16 模板"), QStringLiteral("templateDip16Action"), [] { return eda::makeDip16Footprint(); });
+    addTemplateAction(tr("RAD-0.1 模板"), QStringLiteral("templateRadAction"), [] { return eda::makeRad01Footprint(); });
+    addTemplateAction(tr("AXIAL-0.4 模板"), QStringLiteral("templateAxialAction"), [] { return eda::makeAxial04Footprint(); });
+
     auto addBoardTool = [this](const QString& label, const QString& name, auto factory) {
         auto* action = new QAction(label, this);
         action->setObjectName(name);
@@ -1033,15 +1059,20 @@ void MainWindow::createActions() {
         });
         return action;
     };
-    addBoardTool(tr("自动摆放"), QStringLiteral("placeToolAction"), [this] {
-        return std::make_unique<PlaceTool>([this](const QString& id) { return m_libraryService->load(id); });
-    })->setToolTip(tr("单击指定元件阵列的左上角"));
-    addBoardTool(tr("正交走线"), QStringLiteral("routeToolAction"), [this] {
-        return std::make_unique<RouteTool>(m_routeMode);
-    })->setToolTip(tr("连续单击添加线段，V 放置过孔，Enter 或右键完成，Esc 取消"));
-    addBoardTool(tr("放置过孔"), QStringLiteral("addViaAction"), [] {
-        return std::make_unique<ViaTool>();
-    })->setToolTip(tr("在活动层与另一可见铜层之间放置过孔"));
+    const auto boardResolver = [this](const QString& id) -> eda::Result<eda::Footprint> {
+        if (!m_libraryService)
+            return {eda::Status::failure(tr("未注入元件库服务")), std::nullopt};
+        return m_libraryService->load(id);
+    };
+    addBoardTool(tr("自动摆放"), QStringLiteral("placeToolAction"), [this, boardResolver] {
+        return std::make_unique<PlaceTool>(boardResolver);
+    })->setToolTip(tr("单击指定元件阵列的左上角；选中实例时只摆放选中实例"));
+    addBoardTool(tr("正交走线"), QStringLiteral("routeToolAction"), [this, boardResolver] {
+        return std::make_unique<RouteTool>(m_routeMode, boardResolver);
+    })->setToolTip(tr("连续单击添加线段，V 放置过孔，Enter 或右键完成，Esc 取消；起点在焊盘上时自动继承网络"));
+    addBoardTool(tr("放置过孔"), QStringLiteral("addViaAction"), [boardResolver] {
+        return std::make_unique<ViaTool>(boardResolver);
+    })->setToolTip(tr("在活动层与另一可见铜层之间放置过孔；单击焊盘时继承其网络"));
     addBoardTool(tr("覆铜区域"), QStringLiteral("pourToolAction"), [] {
         return std::make_unique<PourTool>();
     })->setToolTip(tr("单击添加顶点，右键或 Enter 完成，Esc 取消"));
@@ -1258,6 +1289,11 @@ void MainWindow::createMenus() {
     fileMenu->addAction(findChild<QAction*>(QStringLiteral("saveAsAction")));
     fileMenu->addSeparator();
     fileMenu->addAction(findChild<QAction*>(QStringLiteral("exampleAction")));
+    auto* templateMenu = fileMenu->addMenu(tr("从模板新建"));
+    templateMenu->addAction(findChild<QAction*>(QStringLiteral("templateDip8Action")));
+    templateMenu->addAction(findChild<QAction*>(QStringLiteral("templateDip16Action")));
+    templateMenu->addAction(findChild<QAction*>(QStringLiteral("templateRadAction")));
+    templateMenu->addAction(findChild<QAction*>(QStringLiteral("templateAxialAction")));
     fileMenu->addAction(findChild<QAction*>(QStringLiteral("exampleBoardAction")));
     fileMenu->addAction(findChild<QAction*>(QStringLiteral("importNetlistAction")));
     fileMenu->addSeparator();
@@ -1315,6 +1351,8 @@ void MainWindow::connectSignals() {
     connect(m_layerPanel, &LayerPanel::statusMessageRequested, this,
             [this](const QString& message) { statusBar()->showMessage(message, 5000); });
     connect(m_propertyPanel, &PropertyPanel::padEditRequested, this, &MainWindow::applyPadEdit);
+    connect(m_propertyPanel, &PropertyPanel::instanceEditRequested, this, &MainWindow::applyInstanceEdit);
+    connect(m_propertyPanel, &PropertyPanel::pourEditRequested, this, &MainWindow::applyPourEdit);
     connect(m_layerPanel, &LayerPanel::activeLayerRequested, &m_document, &Document::setActiveLayer);
     connect(m_layerPanel, &LayerPanel::layerVisibilityRequested, &m_document, &Document::setLayerVisible);
     connect(m_layerPanel, &LayerPanel::addGroupRequested, this, &MainWindow::addLayerGroup);
@@ -1766,6 +1804,49 @@ void MainWindow::applyPadEdit(const eda::Pad& pad) {
         return;
     }
     applyEdit(before, after, tr("修改焊盘属性"));
+}
+
+void MainWindow::applyInstanceEdit(const QString& refdes, double rotationDeg, eda::BoardSide side) {
+    if (!m_document.board())
+        return;
+    eda::Board before = m_document.boardData();
+    eda::Board after = before;
+    const auto found = std::find_if(after.instances.begin(), after.instances.end(),
+                                    [&](const eda::Instance& instance) { return instance.refdes == refdes; });
+    if (found == after.instances.end()) {
+        QMessageBox::warning(this, tr("编辑失败"), tr("未找到实例 %1").arg(refdes));
+        return;
+    }
+    if (found->rotationDeg == rotationDeg && found->side == side)
+        return;
+    found->rotationDeg = rotationDeg;
+    found->side = side;
+    applyBoardEdit(before, after, tr("修改实例属性"));
+}
+
+void MainWindow::applyPourEdit(eda::PourId id, const QString& net, double clearance, int priority) {
+    if (!m_document.board())
+        return;
+    eda::Board before = m_document.boardData();
+    const auto existing = std::find_if(before.pours.begin(), before.pours.end(),
+                                       [&](const eda::CopperPour& pour) { return pour.id == id; });
+    if (existing == before.pours.end()) {
+        QMessageBox::warning(this, tr("覆铜属性失败"), tr("未找到覆铜 %1").arg(id));
+        return;
+    }
+    if (existing->net == net && existing->clearance == clearance && existing->priority == priority)
+        return;
+    eda::Board after = before;
+    eda::Status status = eda::CopperPourService::setNet(after, id, net);
+    if (status.ok)
+        status = eda::CopperPourService::setClearance(after, id, clearance);
+    if (status.ok)
+        status = eda::CopperPourService::setPriority(after, id, priority);
+    if (!status.ok) {
+        QMessageBox::warning(this, tr("覆铜属性失败"), status.message);
+        return;
+    }
+    applyBoardEdit(before, after, tr("修改覆铜属性"));
 }
 
 void MainWindow::deleteSelection() {

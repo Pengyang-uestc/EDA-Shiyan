@@ -76,6 +76,8 @@ class MainWindow : public QMainWindow {
     void removeBoardLayer(eda::LayerId id);
     void editBoardLayer(eda::LayerId id, const QString& name, const QColor& color, int stackOrder);
     void applyPadEdit(const eda::Pad& pad);
+    void applyInstanceEdit(const QString& refdes, double rotationDeg, eda::BoardSide side);
+    void applyPourEdit(eda::PourId id, const QString& net, double clearance, int priority);
     void deleteSelection();
     void deleteBoardSelection();
     void addPad();

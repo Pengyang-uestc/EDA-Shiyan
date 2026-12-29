@@ -64,13 +64,28 @@ InstanceLayoutResult layoutInstances(const Board& board,
         return failure(QStringLiteral("板框为空或不是简单多边形"));
     }
 
+    QVector<int> selected;
+    if (options.instanceIndices.isEmpty()) {
+        selected.reserve(board.instances.size());
+        for (qsizetype i = 0; i < board.instances.size(); ++i)
+            selected.append(int(i));
+    } else {
+        for (int index : options.instanceIndices) {
+            if (index < 0 || index >= board.instances.size())
+                return failure(QStringLiteral("布局实例下标越界"));
+            if (selected.contains(index))
+                return failure(QStringLiteral("布局实例下标重复"));
+            selected.append(index);
+        }
+    }
+
     QHash<QString, Result<Footprint>> resolvedCache;
+    QVector<Footprint> footprints;
+    footprints.reserve(board.instances.size());
     QVector<QSizeF> sizes;
     QVector<QPointF> centerOffsets;
-    QVector<Footprint> footprints;
-    sizes.reserve(board.instances.size());
-    centerOffsets.reserve(board.instances.size());
-    footprints.reserve(board.instances.size());
+    sizes.reserve(selected.size());
+    centerOffsets.reserve(selected.size());
 
     for (const Instance& instance : board.instances) {
         const auto found = resolvedCache.constFind(instance.footprintId);
@@ -86,12 +101,14 @@ InstanceLayoutResult layoutInstances(const Board& board,
                                .arg(instance.refdes, instance.footprintId,
                                     resolved.status.message));
         }
-        Instance unplaced = instance;
+        footprints.append(*resolved.value);
+    }
+    for (int index : selected) {
+        Instance unplaced = board.instances[index];
         unplaced.pos = QPointF(0, 0);
-        const QRectF bounds = instanceBounds(unplaced, *resolved.value);
+        const QRectF bounds = instanceBounds(unplaced, footprints[index]);
         sizes.append(bounds.size());
         centerOffsets.append(bounds.center());
-        footprints.append(*resolved.value);
     }
 
     // 用足够大的合成矩形拿到 gridLayout 的相对中心，再整体平移到 origin。
@@ -122,19 +139,23 @@ InstanceLayoutResult layoutInstances(const Board& board,
                         options.origin.y() - minimumTop);
 
     InstanceLayoutResult result;
-    result.positions.reserve(grid.positions.size());
-    result.bounds.reserve(grid.positions.size());
-    for (int i = 0; i < grid.positions.size(); ++i) {
-        const QPointF center = grid.positions[i] + shift;
-        const QPointF position = center - centerOffsets[i];
-        result.positions.append(position);
-
+    result.positions.reserve(board.instances.size());
+    result.bounds.reserve(board.instances.size());
+    for (const Instance& instance : board.instances)
+        result.positions.append(instance.pos);
+    for (int slot = 0; slot < grid.positions.size(); ++slot) {
+        const int index = selected[slot];
+        const QPointF center = grid.positions[slot] + shift;
+        result.positions[index] = center - centerOffsets[slot];
+    }
+    const bool subset = !options.instanceIndices.isEmpty();
+    for (qsizetype i = 0; i < board.instances.size(); ++i) {
         Instance placed = board.instances[i];
-        placed.pos = position;
+        placed.pos = result.positions[i];
         const QRectF bounds = instanceBounds(placed, footprints[i]);
         result.bounds.append(bounds);
 
-        if (!rectInsideOutline(bounds, board.outline)) {
+        if ((!subset || selected.contains(int(i))) && !rectInsideOutline(bounds, board.outline)) {
             return failure(QStringLiteral("实例 %1 布局后超出板框")
                                .arg(board.instances[i].refdes));
         }

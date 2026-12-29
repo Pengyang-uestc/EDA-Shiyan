@@ -25,7 +25,7 @@
 
 - [团队统一约定 v1.1](docs/CONVENTIONS.md)
 - [定稿接口与文件格式](docs/DECISIONS.md)：单位、坐标、命名、所有权、错误处理、撤销边界、接口冻结与 Git 规范。
-- [测试计划 v2.1](docs/test-plan.md)：18 个 Qt Test 套件（272 个业务测试函数）与手工用例。
+- [测试计划 v2.3](docs/test-plan.md)：18 个 Qt Test 套件（279 个业务测试函数）与手工用例。
 - 实验报告：[实验一 A](docs/report-lab1-A.md) · [实验一 B](docs/report-lab1-B.md) · [实验一 C](docs/report-lab1-C.md) · [实验二 A](docs/report-lab2-A.md) · [实验二 B](docs/report-lab2-B.md) · [实验二 C](docs/report-lab2-C.md)
 - 模块说明：[A 使用与对接](docs/A-使用与对接.md) · [B 实现与验收](docs/B-实现与验收.md) · [C 模块与接口](docs/C-模块与接口.md)
 
@@ -37,9 +37,9 @@ render/    画布、绘制、拾取、ITool 接口
 app/       主窗口、菜单、撤销栈、DocumentContext
 feat_fp/   实验一：封装编辑、库管理、校验
 feat_pcb/  实验二：层组、布局、布线、覆铜、DRC
-tests/     Qt Test 与手工用例
+tests/     Qt Test 单元/界面测试
 examples/  封装、板文件、网表和命令行演示
-scripts/   Windows 构建脚本
+scripts/   Windows 构建脚本与报告证据图渲染脚本
 docs/      方案、约定、接口记录、测试计划、AI 记录
 ```
 

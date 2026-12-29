@@ -93,6 +93,7 @@ private slots:
     void bottomRotatedInstanceUsesRotatedBounds();
     void concaveOutlineFails();
     void emptyBoardSucceeds();
+    void selectedInstanceOnly();
 };
 
 void TestLayoutService::twoInstancesInsideBoard()
@@ -188,6 +189,37 @@ void TestLayoutService::emptyBoardSucceeds()
     const InstanceLayoutResult result = layoutInstances(board, resolver(), {});
     QVERIFY(result.status.ok);
     QVERIFY(result.positions.isEmpty());
+}
+
+void TestLayoutService::selectedInstanceOnly()
+{
+    Board board = makeBoard(2);
+    board.instances[0].pos = QPointF(100, 500);
+    InstanceLayoutOptions options;
+    options.origin = QPointF(1200, 100);
+    options.instanceIndices = {1};
+    const InstanceLayoutResult result = layoutInstances(board, resolver(), options);
+    QVERIFY2(result.status.ok, qPrintable(result.status.message));
+    QCOMPARE(result.positions.size(), 2);
+    QCOMPARE(result.positions[0], board.instances[0].pos);
+    QVERIFY(result.positions[1] != board.instances[1].pos);
+    Instance placed = board.instances[1];
+    placed.pos = result.positions[1];
+    QVERIFY(inside(instanceBounds(placed, makeTestFootprint()), board.outline));
+
+    InstanceLayoutOptions invalid;
+    invalid.instanceIndices = {2};
+    QVERIFY(!layoutInstances(board, resolver(), invalid).status.ok);
+    invalid.instanceIndices = {0, 0};
+    QVERIFY(!layoutInstances(board, resolver(), invalid).status.ok);
+
+    // 只摆放选中实例时，不因未选中的实例原本在板框外而失败。
+    Board outside = makeBoard(2);
+    outside.instances[0].pos = QPointF(5000, 5000);
+    const InstanceLayoutResult partial = layoutInstances(outside, resolver(), options);
+    QVERIFY2(partial.status.ok, qPrintable(partial.status.message));
+    QCOMPARE(partial.positions[0], outside.instances[0].pos);
+    QVERIFY(partial.positions[1] != outside.instances[1].pos);
 }
 
 QTEST_APPLESS_MAIN(TestLayoutService)

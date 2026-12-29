@@ -65,3 +65,12 @@
 
 - 在 `docs/final-gaps` 分支（基于 `main@6129703`）改动截图入口与库筛选框对象名后，MSVC 19.44 + Qt 6.11.1 x64 Release 增量构建通过，`ctest 18/18` 套件通过，业务测试函数仍为 272 个。
 - `eda_gui --screenshot-cases` 使用独立临时库生成 16 张 TC-01A/03/09/10 截图，不读写用户 AppData 元件库；退出后临时库自动清理。
+
+## 2026-12-29 完善缺口后的验证
+
+- 在分支 `fix/final-gaps-2`（基于 `main@cc536e3`）实现：走线/过孔从起点继承网络、`PlaceTool` 支持只摆放选中实例（`InstanceLayoutOptions::instanceIndices`）、文件菜单模板新建、库筛选匹配 ID、属性面板编辑实例旋转/板面与覆铜网络/间距/优先级，并同步测试与文档。
+- Windows 11、MSVC 19.44（v143）、Qt 6.11.1 MSVC 2022 x64、Ninja、Release，在 `D:/EDA-Shiyan` 删除 `build/` 后原地干净全量构建 131 步，无编译警告；`ctest` 18/18 套件通过（3.49 秒，含 offscreen 的 `b_gui`）。
+- 业务测试函数 279 个（`b_gui` 25、`c_layout_service` 8，另有 `b_gui` 的 `initTestCase` 入口）；新增 `libraryFilterMatchesId`、`placeToolRespectsSelection`、`routeToolAssignsPadNet`、`viaToolAssignsPadNet`、`templatesHaveGuiEntry`、`propertyPanelEditsInstanceAndPour` 与 `selectedInstanceOnly`。
+- 在 Windows 原生平台重新运行 `--screenshot-dir`、`--screenshot-lab1`、`--screenshot-cases`：7 张工作流截图中 `06-drc-results.png` 更新为只含 1 条 `TRACK_TRACK_CLEARANCE`（4.500 / 7.874 mil），其余 6 张与 4 张实验一截图字节一致，`--screenshot-cases` 在原生平台重新生成 16 张用例截图，逐张像素对比后只有 `tc-03-library-deleted.png` 有实质更新，其余 12 张仅临时库路径文字不同、3 张字节一致，已保留仓库原图以避免无意义 diff；`--screenshot-cases` 仍使用独立临时库，不改动 AppData。
+- 旧记录“走线/过孔未回填 net 标签”的限制已由本次实现消除；起点不在带网络对象上时仍保持未分配网络。
+- 新增 `scripts/render_report_images.py`，运行 `build/eda_core_demo.exe` 与 `build/eda_board_demo.exe` 的实际输出并重新渲染 A 报告 4 张证据图，输出与仓库现有图片字节一致（脚本会尝试 `--qt-bin`、环境变量 `QT_BIN`、`PATH` 或默认 Qt 路径，并需要 Pillow）。

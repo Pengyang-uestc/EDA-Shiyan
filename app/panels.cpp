@@ -36,6 +36,34 @@ enum AnalysisRole {
     AnalysisPadIdRole,
 };
 
+class LibraryFilterProxy : public QSortFilterProxyModel {
+  public:
+    explicit LibraryFilterProxy(QObject* parent) : QSortFilterProxyModel(parent) {}
+
+    void setSearchText(const QString& text) {
+        const QString trimmed = text.trimmed();
+        beginFilterChange();
+        m_text = trimmed;
+        endFilterChange(QSortFilterProxyModel::Direction::Rows);
+    }
+
+  protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override {
+        if (m_text.isEmpty())
+            return true;
+        const QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
+        const QString display = index.data(Qt::DisplayRole).toString();
+        const QString id = index.data(ServiceRoles::IdRole).toString();
+        const QString name = index.data(ServiceRoles::NameRole).toString();
+        return display.contains(m_text, Qt::CaseInsensitive)
+               || id.contains(m_text, Qt::CaseInsensitive)
+               || name.contains(m_text, Qt::CaseInsensitive);
+    }
+
+  private:
+    QString m_text;
+};
+
 QDoubleSpinBox* lengthSpin(QWidget* parent, double minimum = 0.0, double maximum = 100000.0) {
     auto* spin = new QDoubleSpinBox(parent);
     spin->setDecimals(3);
@@ -83,9 +111,7 @@ LibraryPanel::LibraryPanel(QWidget* parent) : QWidget(parent) {
     m_tree->setUniformRowHeights(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
     m_tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_proxy = new QSortFilterProxyModel(this);
-    m_proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
-    m_proxy->setFilterKeyColumn(0);
+    m_proxy = new LibraryFilterProxy(this);
     m_proxy->setDynamicSortFilter(true);
     m_tree->setModel(m_proxy);
     layout->addWidget(m_tree, 1);
@@ -145,7 +171,7 @@ void LibraryPanel::refresh() {
 }
 
 void LibraryPanel::applyFilter() {
-    m_proxy->setFilterFixedString(m_search->text().trimmed());
+    static_cast<LibraryFilterProxy*>(m_proxy)->setSearchText(m_search->text().trimmed());
 }
 
 void LibraryPanel::activateIndex(const QModelIndex& index) {
@@ -509,10 +535,63 @@ PropertyPanel::PropertyPanel(QWidget* parent) : QWidget(parent) {
     m_applyButton->setEnabled(false);
     m_form->addRow(QString(), m_applyButton);
     layout->addWidget(m_padGroup);
+
+    m_instanceGroup = new QGroupBox(tr("实例属性"), this);
+    auto* instanceForm = new QFormLayout(m_instanceGroup);
+    m_instanceRefdes = new QLabel(m_instanceGroup);
+    m_instanceRotation = new QDoubleSpinBox(m_instanceGroup);
+    m_instanceRotation->setObjectName(QStringLiteral("instanceRotationSpin"));
+    m_instanceRotation->setDecimals(2);
+    m_instanceRotation->setRange(-1000000.0, 1000000.0);
+    m_instanceRotation->setSuffix(QStringLiteral("°"));
+    m_instanceRotation->setKeyboardTracking(false);
+    m_instanceSide = new QComboBox(m_instanceGroup);
+    m_instanceSide->setObjectName(QStringLiteral("instanceSideCombo"));
+    m_instanceSide->addItem(tr("顶层"), static_cast<int>(eda::BoardSide::Top));
+    m_instanceSide->addItem(tr("底层"), static_cast<int>(eda::BoardSide::Bottom));
+    m_applyInstanceButton = new QPushButton(tr("应用实例属性"), m_instanceGroup);
+    m_applyInstanceButton->setObjectName(QStringLiteral("applyInstanceProperties"));
+    instanceForm->addRow(tr("位号"), m_instanceRefdes);
+    instanceForm->addRow(tr("旋转"), m_instanceRotation);
+    instanceForm->addRow(tr("板面"), m_instanceSide);
+    instanceForm->addRow(QString(), m_applyInstanceButton);
+    m_instanceGroup->setVisible(false);
+    layout->addWidget(m_instanceGroup);
+
+    m_pourGroup = new QGroupBox(tr("覆铜属性"), this);
+    auto* pourForm = new QFormLayout(m_pourGroup);
+    m_pourNet = new QLineEdit(m_pourGroup);
+    m_pourNet->setObjectName(QStringLiteral("pourNetEdit"));
+    m_pourNet->setPlaceholderText(tr("留空表示未分配网络"));
+    m_pourClearance = lengthSpin(m_pourGroup, 0.0);
+    m_pourClearance->setObjectName(QStringLiteral("pourClearanceSpin"));
+    m_pourPriority = new QSpinBox(m_pourGroup);
+    m_pourPriority->setObjectName(QStringLiteral("pourPrioritySpin"));
+    m_pourPriority->setRange(0, 1000000000);
+    m_applyPourButton = new QPushButton(tr("应用覆铜属性"), m_pourGroup);
+    m_applyPourButton->setObjectName(QStringLiteral("applyPourProperties"));
+    pourForm->addRow(tr("网络"), m_pourNet);
+    pourForm->addRow(tr("安全间距"), m_pourClearance);
+    pourForm->addRow(tr("优先级"), m_pourPriority);
+    pourForm->addRow(QString(), m_applyPourButton);
+    m_pourGroup->setVisible(false);
+    layout->addWidget(m_pourGroup);
     layout->addStretch(1);
 
     connect(m_applyButton, &QPushButton::clicked, this, &PropertyPanel::apply);
     connect(m_shape, &QComboBox::currentIndexChanged, this, [this] { updateShapeState(); });
+    connect(m_applyInstanceButton, &QPushButton::clicked, this, [this] {
+        if (m_syncing || m_instanceRefdesValue.isEmpty())
+            return;
+        emit instanceEditRequested(m_instanceRefdesValue, m_instanceRotation->value(),
+                                   static_cast<eda::BoardSide>(m_instanceSide->currentData().toInt()));
+    });
+    connect(m_applyPourButton, &QPushButton::clicked, this, [this] {
+        if (m_syncing || m_pourId == eda::kInvalidId)
+            return;
+        emit pourEditRequested(m_pourId, m_pourNet->text().trimmed(), m_pourClearance->value(),
+                               m_pourPriority->value());
+    });
     updateShapeState();
 }
 
@@ -574,10 +653,42 @@ void PropertyPanel::refresh() {
         }
         m_hasPad = false;
         m_applyButton->setEnabled(false);
+        m_instanceGroup->setVisible(false);
+        m_pourGroup->setVisible(false);
+        m_instanceRefdesValue.clear();
+        m_pourId = eda::kInvalidId;
+        if (selection.size() == 1 && selection.first().type == ObjectType::Instance) {
+            const QString refdes = selection.first().refdes;
+            for (const eda::Instance& instance : board->instances) {
+                if (instance.refdes != refdes)
+                    continue;
+                m_instanceRefdesValue = refdes;
+                m_instanceRefdes->setText(refdes);
+                m_instanceRotation->setValue(instance.rotationDeg);
+                m_instanceSide->setCurrentIndex(m_instanceSide->findData(static_cast<int>(instance.side)));
+                m_instanceGroup->setVisible(true);
+                break;
+            }
+        } else if (selection.size() == 1 && selection.first().type == ObjectType::Pour) {
+            for (const eda::CopperPour& pour : board->pours) {
+                if (pour.id != selection.first().objectId)
+                    continue;
+                m_pourId = pour.id;
+                m_pourNet->setText(pour.net);
+                m_pourClearance->setValue(pour.clearance);
+                m_pourPriority->setValue(pour.priority);
+                m_pourGroup->setVisible(true);
+                break;
+            }
+        }
         updateShapeState();
         m_syncing = false;
         return;
     }
+    m_instanceGroup->setVisible(false);
+    m_pourGroup->setVisible(false);
+    m_instanceRefdesValue.clear();
+    m_pourId = eda::kInvalidId;
     m_idValue->setText(footprint ? footprint->id : QStringLiteral("-"));
     m_nameValue->setText(footprint ? footprint->name : QStringLiteral("-"));
 
