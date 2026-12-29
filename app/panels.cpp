@@ -57,6 +57,7 @@ LibraryPanel::LibraryPanel(QWidget* parent) : QWidget(parent) {
     headerLayout->setContentsMargins(0, 0, 0, 0);
     headerLayout->setSpacing(6);
     m_search = new QLineEdit(header);
+    m_search->setObjectName(QStringLiteral("librarySearchEdit"));
     m_search->setPlaceholderText(tr("筛选封装"));
     m_search->setClearButtonEnabled(true);
     auto* refresh = new QToolButton(header);

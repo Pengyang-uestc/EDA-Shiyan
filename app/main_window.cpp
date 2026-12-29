@@ -15,6 +15,7 @@
 #include "render/board_tools.h"
 #include "render/canvas.h"
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -35,12 +36,14 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPainter>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTemporaryDir>
+#include <QTextStream>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -74,6 +77,113 @@ eda::Footprint blankFootprint() {
     footprint.id = QStringLiteral("untitled");
     footprint.name = QObject::tr("未命名封装");
     return footprint;
+}
+
+eda::PadId addCasePad(eda::Footprint& footprint, int number, const QPointF& pos, eda::PadShape shape) {
+    eda::Pad pad;
+    pad.number = number;
+    pad.shape = shape;
+    pad.pos = pos;
+    pad.size = QSizeF(63, 63);
+    pad.drill = 32;
+    pad.maskMargin = 4;
+    pad.clearance = 10;
+    pad.layer = eda::kTopCopper;
+    const auto added = footprint.addPad(pad);
+    return added.status.ok && added.value.has_value() ? *added.value : eda::kInvalidId;
+}
+
+eda::Footprint casePrimitiveFootprint(double silkWidth, const QString& id = QStringLiteral("tc01a_demo"),
+                                      const QString& name = QStringLiteral("TC-01A 五种图元")) {
+    eda::Footprint footprint;
+    footprint.id = id;
+    footprint.name = name;
+    footprint.units = QStringLiteral("mil");
+    const eda::PadId p1 = addCasePad(footprint, 1, QPointF(-110, 0), eda::PadShape::Rectangle);
+    const eda::PadId p2 = addCasePad(footprint, 2, QPointF(110, 0), eda::PadShape::Circle);
+    if (p1 != eda::kInvalidId)
+        footprint.pins.append({1, QStringLiteral("1"), eda::ElectricalType::Passive, p1});
+    if (p2 != eda::kInvalidId)
+        footprint.pins.append({2, QStringLiteral("2"), eda::ElectricalType::Passive, p2});
+    auto line = std::make_unique<eda::SilkLine>();
+    line->layer = eda::kTopSilk;
+    line->width = silkWidth;
+    line->a = QPointF(-190, -130);
+    line->b = QPointF(190, -130);
+    footprint.silk.push_back(std::move(line));
+    auto arc = std::make_unique<eda::SilkArc>();
+    arc->layer = eda::kTopSilk;
+    arc->width = 10.0;
+    arc->center = QPointF(0, 20);
+    arc->radius = 50;
+    arc->startAngle = 0;
+    arc->spanAngle = 180;
+    footprint.silk.push_back(std::move(arc));
+    auto rect = std::make_unique<eda::SilkRect>();
+    rect->layer = eda::kTopSilk;
+    rect->width = 10.0;
+    rect->rect = QRectF(-190, -90, 380, 180);
+    footprint.silk.push_back(std::move(rect));
+    auto polygon = std::make_unique<eda::SilkPolygon>();
+    polygon->layer = eda::kTopSilk;
+    polygon->width = 10.0;
+    polygon->filled = true;
+    polygon->points << QPointF(130, -175) << QPointF(170, -175) << QPointF(150, -140);
+    footprint.silk.push_back(std::move(polygon));
+    auto text = std::make_unique<eda::SilkText>();
+    text->layer = eda::kTopSilk;
+    text->width = 10.0;
+    text->pos = QPointF(-95, 120);
+    text->text = QStringLiteral("TC-01A");
+    text->height = 50;
+    footprint.silk.push_back(std::move(text));
+    return footprint;
+}
+
+eda::Footprint silkWidthFootprint(double width) {
+    eda::Footprint footprint;
+    footprint.id = QStringLiteral("silk_width_demo");
+    footprint.name = QStringLiteral("丝印线宽 %1 mil").arg(width, 0, 'f', 0);
+    footprint.units = QStringLiteral("mil");
+    const eda::PadId pad = addCasePad(footprint, 1, QPointF(0, -110), eda::PadShape::Circle);
+    if (pad != eda::kInvalidId)
+        footprint.pins.append({1, QStringLiteral("1"), eda::ElectricalType::Passive, pad});
+    auto line = std::make_unique<eda::SilkLine>();
+    line->layer = eda::kTopSilk;
+    line->width = width;
+    line->a = QPointF(-200, 40);
+    line->b = QPointF(200, 40);
+    footprint.silk.push_back(std::move(line));
+    auto label = std::make_unique<eda::SilkText>();
+    label->layer = eda::kTopSilk;
+    label->width = 10.0;
+    label->pos = QPointF(-80, 90);
+    label->text = QStringLiteral("%1 mil").arg(width, 0, 'f', 0);
+    label->height = 50;
+    footprint.silk.push_back(std::move(label));
+    return footprint;
+}
+
+bool saveTextImage(const QString& path, const QString& title, const QStringList& lines) {
+    QFont font(QStringLiteral("Microsoft YaHei UI"));
+    font.setPixelSize(14);
+    QImage canvas(1300, 52 + static_cast<int>(lines.size()) * 22, QImage::Format_ARGB32);
+    if (canvas.isNull())
+        return false;
+    canvas.fill(QColor(QStringLiteral("#1E1E1E")));
+    QPainter painter(&canvas);
+    painter.setFont(font);
+    int y = 28;
+    painter.setPen(QColor(QStringLiteral("#9CDCFE")));
+    painter.drawText(18, y, title);
+    y += 28;
+    painter.setPen(QColor(QStringLiteral("#D4D4D4")));
+    for (const QString& line : lines) {
+        painter.drawText(18, y, line);
+        y += 22;
+    }
+    painter.end();
+    return canvas.save(path);
 }
 } // namespace
 
@@ -505,6 +615,224 @@ bool MainWindow::captureLab1Screenshots(const QString& directory) {
     m_canvas->fitToView();
     statusBar()->showMessage(tr("已重载 %1").arg(QFileInfo(m_document.filePath()).fileName()), 4000);
     return save(QStringLiteral("04-save-reload.png"));
+}
+
+bool MainWindow::captureCaseScreenshots(const QString& directory) {
+    QDir target(directory);
+    if (!QDir().mkpath(directory))
+        return false;
+    resize(1380, 860);
+    show();
+    QApplication::processEvents();
+    const auto save = [&](const QString& name) {
+        QApplication::processEvents();
+        const QImage image = grab().toImage();
+        return !image.isNull() && image.save(target.filePath(name));
+    };
+    const auto setSearchText = [this](const QString& text) {
+        if (m_libraryPanel) {
+            if (auto* search = m_libraryPanel->findChild<QLineEdit*>(QStringLiteral("librarySearchEdit")))
+                search->setText(text);
+        }
+        QApplication::processEvents();
+    };
+    QTemporaryDir temporary(QDir::tempPath() + "/eda-cases-XXXXXX");
+    if (!temporary.isValid() || !m_libraryService)
+        return false;
+    // 清掉上次可能残留的演示封装，保证重复运行结果一致。
+    m_libraryService->remove(QStringLiteral("tc01a_demo"));
+    m_libraryService->remove(QStringLiteral("tc03_demo"));
+    refreshLibrary();
+
+    // TC-09：4 个实例从重叠位置自动摆放为 2×2 规则网格。
+    {
+        eda::Board board = emptyBoardTemplate();
+        board.instances = {
+            {QStringLiteral("U1"), QStringLiteral("example"), QPointF(420, 380), 0.0, eda::BoardSide::Top},
+            {QStringLiteral("U2"), QStringLiteral("example"), QPointF(500, 420), 0.0, eda::BoardSide::Top},
+            {QStringLiteral("U3"), QStringLiteral("example"), QPointF(460, 470), 0.0, eda::BoardSide::Top},
+            {QStringLiteral("U4"), QStringLiteral("example"), QPointF(540, 500), 0.0, eda::BoardSide::Top},
+        };
+        board.nets.clear();
+        m_document.installBoard(board);
+        setEditorMode(static_cast<int>(CanvasWidget::EditorMode::Select));
+        if (m_selectModeAction)
+            m_selectModeAction->setChecked(true);
+        m_canvas->fitToView();
+        statusBar()->showMessage(tr("TC-09：自动摆放前，4 个实例位置重叠"), 4000);
+        if (!save(QStringLiteral("tc-09-layout-before.png")))
+            return false;
+        if (auto* place = findChild<QAction*>(QStringLiteral("placeToolAction"))) {
+            place->trigger();
+            if (m_canvas->tool())
+                m_canvas->tool()->mousePress({QPointF(400, 300), Qt::LeftButton});
+        }
+        m_canvas->clearTool();
+        m_canvas->fitToView();
+        statusBar()->showMessage(tr("TC-09：自动摆放后，4 个实例按 2×2 网格排列"), 4000);
+        if (!save(QStringLiteral("tc-09-layout-after.png")))
+            return false;
+        m_document.markClean();
+    }
+
+    // TC-10：封装模式添加安装孔（125 mil、非金属化、禁布 50 mil）。
+    {
+        newFootprint();
+        addHole();
+        m_canvas->fitToView();
+        if (!save(QStringLiteral("tc-10-mounting-hole.png")))
+            return false;
+    }
+
+    // TC-01A：五种丝印图元 + 焊盘/引脚，保存 .fp、导入库并重新打开。
+    {
+        const eda::Footprint primitives = casePrimitiveFootprint(10.0);
+        m_document.installFootprint(primitives);
+        const QString savedPath = temporary.filePath(QStringLiteral("tc01a_demo.fp"));
+        m_document.setFilePath(savedPath);
+        setEditorMode(static_cast<int>(CanvasWidget::EditorMode::Select));
+        if (m_selectModeAction)
+            m_selectModeAction->setChecked(true);
+        if (m_propertyDock) {
+            m_propertyDock->show();
+            m_propertyDock->raise();
+        }
+        m_canvas->fitToView();
+        statusBar()->showMessage(tr("TC-01A：新建封装中的五种丝印图元、焊盘与引脚"), 4000);
+        if (!save(QStringLiteral("tc-01a-primitives.png")))
+            return false;
+        if (!primitives.pads.isEmpty()) {
+            m_document.setSelection({ObjectRef{ObjectType::Pad, primitives.pads.first().id, {}, 0}});
+            QApplication::processEvents();
+            if (auto* scroll = findChild<QScrollArea*>(QStringLiteral("propertyScrollArea"))) {
+                scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+                QApplication::processEvents();
+            }
+            if (!save(QStringLiteral("tc-01a-pad-properties.png")))
+                return false;
+        }
+        m_document.setSelection({});
+        if (auto* scroll = findChild<QScrollArea*>(QStringLiteral("propertyScrollArea"))) {
+            scroll->verticalScrollBar()->setValue(0);
+            QApplication::processEvents();
+        }
+        if (m_validationService && !m_validationService->validateFootprint(m_document.footprintData()).isEmpty())
+            return false;
+        QTimer::singleShot(0, this, [this]() {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                box->accept();
+        });
+        m_saveAction->trigger();
+        if (!m_document.isClean())
+            return false;
+        QStringList headerLines;
+        QFile file(savedPath);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+            return false;
+        QTextStream reader(&file);
+        while (!reader.atEnd() && headerLines.size() < 14)
+            headerLines.append(reader.readLine());
+        if (!saveTextImage(target.filePath(QStringLiteral("tc-01a-fp-header.png")),
+                           QStringLiteral("tc01a_demo.fp — EDA-FP 1 文件头与记录"), headerLines))
+            return false;
+        const eda::Status imported = m_libraryService->importFile(savedPath);
+        if (!imported.ok)
+            return false;
+        refreshLibrary();
+        setSearchText(QString());
+        if (!save(QStringLiteral("tc-01a-library-imported.png")))
+            return false;
+        const auto loaded = eda::loadFootprint(savedPath);
+        if (!loaded.status.ok || !loaded.value.has_value())
+            return false;
+        m_document.installFootprint(*loaded.value, savedPath);
+        m_canvas->fitToView();
+        statusBar()->showMessage(tr("已打开 %1").arg(QFileInfo(savedPath).fileName()), 4000);
+        if (!save(QStringLiteral("tc-01a-reloaded.png")))
+            return false;
+        for (double width : {10.0, 15.0}) {
+            m_document.installFootprint(silkWidthFootprint(width));
+            setEditorMode(static_cast<int>(CanvasWidget::EditorMode::Select));
+            m_canvas->fitToView();
+            statusBar()->showMessage(tr("丝印线宽 %1 mil（创建时设定）").arg(width, 0, 'f', 0), 4000);
+            const QString name = width < 12.0 ? QStringLiteral("tc-01a-silk-10.png")
+                                              : QStringLiteral("tc-01a-silk-15.png");
+            if (!save(name))
+                return false;
+        }
+        m_libraryService->remove(QStringLiteral("tc01a_demo"));
+        refreshLibrary();
+    }
+
+    // TC-03：库筛选、导入、删除取消与确认。
+    {
+        m_document.installFootprint(eda::exampleFootprint());
+        setEditorMode(static_cast<int>(CanvasWidget::EditorMode::Select));
+        if (m_selectModeAction)
+            m_selectModeAction->setChecked(true);
+        m_canvas->fitToView();
+        setSearchText(QString());
+        if (!m_libraryService->save(casePrimitiveFootprint(10.0, QStringLiteral("tc03_demo"),
+                                                          QStringLiteral("TC-03 库演示")))
+                 .ok)
+            return false;
+        refreshLibrary();
+        setSearchText(QStringLiteral("TC"));
+        statusBar()->showMessage(tr("TC-03：筛选词 TC，只显示名称匹配的封装"), 4000);
+        if (!save(QStringLiteral("tc-03-library-filter.png")))
+            return false;
+        setSearchText(QString());
+        statusBar()->showMessage(tr("TC-03：保存并导入 tc03_demo 后的库列表"), 4000);
+        if (!save(QStringLiteral("tc-03-library-import.png")))
+            return false;
+
+        bool captured = false;
+        QTimer::singleShot(0, this, [&]() {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (!box) {
+                qWarning("TC-03: delete confirmation dialog did not appear");
+                return;
+            }
+            QApplication::processEvents();
+            const QImage image = box->grab().toImage();
+            captured = !image.isNull() && image.save(target.filePath(QStringLiteral("tc-03-delete-cancel.png")));
+            if (auto* button = box->button(QMessageBox::No))
+                button->click();
+            else
+                box->reject();
+        });
+        deleteLibraryFootprint(QStringLiteral("tc03_demo"));
+        if (!captured)
+            return false;
+        statusBar()->showMessage(tr("TC-03：取消删除，tc03_demo 仍在库中"), 4000);
+        if (!save(QStringLiteral("tc-03-library-after-cancel.png")))
+            return false;
+
+        captured = false;
+        QTimer::singleShot(0, this, [&]() {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (!box) {
+                qWarning("TC-03: delete confirmation dialog did not appear");
+                return;
+            }
+            QApplication::processEvents();
+            const QImage image = box->grab().toImage();
+            captured = !image.isNull() && image.save(target.filePath(QStringLiteral("tc-03-delete-confirm.png")));
+            if (auto* button = box->button(QMessageBox::Yes))
+                button->click();
+            else
+                box->accept();
+        });
+        deleteLibraryFootprint(QStringLiteral("tc03_demo"));
+        if (!captured)
+            return false;
+        setSearchText(QStringLiteral("tc03"));
+        statusBar()->showMessage(tr("TC-03：确认删除后筛选 tc03 为空"), 4000);
+        if (!save(QStringLiteral("tc-03-library-deleted.png")))
+            return false;
+        setSearchText(QString());
+    }
+    return true;
 }
 
 void MainWindow::applyStyle() {

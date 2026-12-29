@@ -10,6 +10,7 @@
 #include <QPalette>
 #include <QStandardPaths>
 #include <QStyleFactory>
+#include <QTemporaryDir>
 #include <QTimer>
 
 #ifndef EDA_DEFAULT_BOARD_DEMO
@@ -50,13 +51,27 @@ int main(int argc, char** argv) {
         QStringLiteral("screenshot-lab1"),
         QStringLiteral("Save the four C lab-1 footprint screenshots into a directory and exit."), QStringLiteral("path"));
     parser.addOption(screenshotLab1Option);
+    QCommandLineOption screenshotCasesOption(
+        QStringLiteral("screenshot-cases"),
+        QStringLiteral("Save the TC-01A/03/09/10 evidence screenshots into a directory and exit."),
+        QStringLiteral("path"));
+    parser.addOption(screenshotCasesOption);
     QCommandLineOption boardDemoOption(QStringLiteral("board-demo"),
                                        QStringLiteral("Open the built-in PCB demonstration."));
     parser.addOption(boardDemoOption);
     parser.process(app);
 
+    const QString casesDir = parser.value(screenshotCasesOption);
+    // 用例截图会临时增删封装，改用独立的临时库，避免改动用户真实的 AppData 元件库。
+    QTemporaryDir casesLibrary(QDir::tempPath() + QStringLiteral("/eda-cases-library-XXXXXX"));
+    if (!casesDir.isEmpty() && !casesLibrary.isValid()) {
+        qWarning("Failed to create temporary library for case screenshots");
+        return 1;
+    }
     QString libraryRoot = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (libraryRoot.isEmpty())
+    if (!casesDir.isEmpty())
+        libraryRoot = casesLibrary.path();
+    else if (libraryRoot.isEmpty())
         libraryRoot = QDir::current().filePath(QStringLiteral("library"));
     LocalLibraryService libraryService(libraryRoot);
     const auto seeded = seedExampleIfEmpty(libraryService);
@@ -82,6 +97,12 @@ int main(int argc, char** argv) {
     if (!lab1Dir.isEmpty()) {
         const bool saved = window.captureLab1Screenshots(lab1Dir);
         qInfo("Lab1 screenshots %s: %s", saved ? "saved" : "failed", qPrintable(QFileInfo(lab1Dir).absoluteFilePath()));
+        return saved ? 0 : 1;
+    }
+
+    if (!casesDir.isEmpty()) {
+        const bool saved = window.captureCaseScreenshots(casesDir);
+        qInfo("Case screenshots %s: %s", saved ? "saved" : "failed", qPrintable(QFileInfo(casesDir).absoluteFilePath()));
         return saved ? 0 : 1;
     }
 
