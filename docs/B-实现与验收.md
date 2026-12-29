@@ -1,6 +1,6 @@
 # B 图形与交互模块实现与验收
 
-本文档对应 `integration/eda` 的根工程，记录 B 组完成的界面、交互、服务接入、测试和截图材料。代码目标仍是 Qt 6.11.1 Widgets、QPainter 和 C++17。
+本文档对应基于 `main@cc536e3` 的 `fix/final-gaps-2` 根工程（`integration/eda` 已在 PR #17 合入 `main`），记录 B 组完成的界面、交互、服务接入、测试和截图材料。代码目标仍是 Qt 6.11.1 Widgets、QPainter 和 C++17。
 
 ## 2026-11-16 增量
 
@@ -10,6 +10,14 @@
 - 增加设计规则检查和连通检查面板，违规项可按对象类型定位到实例、走线、过孔或覆铜。
 - 正交走线支持 `HV`、`VH`、`Z_H`、`Z_V` 四种模式，并支持同一布线会话内放置过孔、换层继续走线、一次撤销。
 - 增加自动化截图入口 `--screenshot-dir`，生成 7 张工作流截图。
+
+## 2026-12-29 完善增量
+
+- 走线与过孔继承起点网络：`RouteTool`/`ViaTool` 构造时注入 `FootprintResolver`，起点在焊盘或既有走线/过孔上时回填 `net`，DRC 不再对正常布线报零间距误报；起点不在带网络对象上时仍为未分配网络。
+- `PlaceTool` 读取当前选择：选中实例时只摆放选中实例，未选中时仍重排全部实例（`InstanceLayoutOptions::instanceIndices`）。
+- 文件菜单新增“从模板新建”（DIP-8、DIP-16、RAD-0.1、AXIAL-0.4）；库面板筛选同时匹配显示名与 ID。
+- 属性面板新增实例属性（旋转、板面）与覆铜属性（网络、间距、优先级）编辑，均经 `ReplaceBoardCommand` 提交，可一次撤销。
+- `b_gui` 用例由 19 增至 25，`c_layout_service` 由 7 增至 8。
 
 ## 实验一：封装编辑器界面与交互
 
@@ -73,7 +81,7 @@ ctest --test-dir build --output-on-failure
 - `06-drc-results.png`：真实 DRC 违规列表（含演示加入的 1 条 `TRACK_TRACK_CLEARANCE`）
 - `07-save-reload.png`：保存并重载后的界面（2 实例、2 走线、1 过孔、1 覆铜）
 
-截图流程在 2026-12-27 改为提交真实跨层走线并运行真实 DRC。`RouteTool` 生成的走线/过孔未携带 net 标签：图 6 中 2 条 `PAD_TRACK_CLEARANCE` 是已布走线与 N001 焊盘 U1.1、U2.2 接触，2 条 `VIA_TRACK_CLEARANCE` 是过孔与上下两段走线端点相接；它们都按“未分配网络”处理，属于当前限制。
+截图流程在 2026-12-27 改为提交真实跨层走线并运行真实 DRC；2026-12-29 起 `RouteTool`/`ViaTool` 会从起点焊盘继承 `N001`，图 6 重新生成后只保留 1 条故意加入的 `TRACK_TRACK_CLEARANCE`（4.500 mil / 要求 7.874 mil，N001 走线与未分配网络的冲突走线），不再出现 PAD_TRACK/VIA_TRACK 误报。
 
 ## 心得体会
 

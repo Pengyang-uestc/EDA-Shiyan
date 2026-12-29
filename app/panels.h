@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/document_context.h"
+#include "core/board.h"
 #include "core/footprint.h"
 
 #include <QWidget>
@@ -104,6 +105,8 @@ class PropertyPanel : public QWidget {
 
   signals:
     void padEditRequested(const eda::Pad& pad);
+    void instanceEditRequested(const QString& refdes, double rotationDeg, eda::BoardSide side);
+    void pourEditRequested(eda::PourId id, const QString& net, double clearance, int priority);
 
   private:
     void apply();
@@ -130,6 +133,18 @@ class PropertyPanel : public QWidget {
     QDoubleSpinBox* m_corner = nullptr;
     QComboBox* m_layer = nullptr;
     QPushButton* m_applyButton = nullptr;
+    QGroupBox* m_instanceGroup = nullptr;
+    QLabel* m_instanceRefdes = nullptr;
+    QDoubleSpinBox* m_instanceRotation = nullptr;
+    QComboBox* m_instanceSide = nullptr;
+    QPushButton* m_applyInstanceButton = nullptr;
+    QString m_instanceRefdesValue;
+    QGroupBox* m_pourGroup = nullptr;
+    QLineEdit* m_pourNet = nullptr;
+    QDoubleSpinBox* m_pourClearance = nullptr;
+    QSpinBox* m_pourPriority = nullptr;
+    QPushButton* m_applyPourButton = nullptr;
+    eda::PourId m_pourId = eda::kInvalidId;
     bool m_syncing = false;
 };
 

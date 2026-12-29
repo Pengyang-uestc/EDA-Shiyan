@@ -1,6 +1,6 @@
 # C 模块与接口说明
 
-> 状态：2026-11-16，基于拍平后的 `integration/eda`（含 A 的 Board/EDA-BRD/网表、B 的 app/render）
+> 状态：2026-12-29，基于拍平并合入 `main` 的根工程（含 A 的 Board/EDA-BRD/网表、B 的 app/render 与 12-29 完善增量）
 > 负责人：C（业务规则与算法）
 
 这份文档给 B 接 UI、给 A 做合并、给报告写“本人工作”用。所有模块都在 `feat_fp/`、`feat_pcb/`，测试在 `tests/`。

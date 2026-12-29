@@ -1,22 +1,98 @@
 #include "render/board_tools.h"
 
 #include "app/document.h"
+#include "core/geometry.h"
 #include "feat_pcb/board_commands.h"
 #include "feat_pcb/copper_pour.h"
 #include "feat_pcb/layout_service.h"
 #include "feat_pcb/orthogonal_router.h"
+#include "feat_pcb/pad_geometry.h"
 
+#include <QHash>
 #include <QKeyEvent>
 #include <QPainterPath>
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 namespace {
+constexpr double kNetHitToleranceMil = 0.001;
+
 void preview(QPainter* painter, const CanvasView& view, const QPolygonF& points) {
     painter->save();
     painter->setPen(QPen(QColor(35, 150, 155), 2, Qt::DashLine));
     painter->drawPolyline(view.worldToScreen.map(points));
     painter->restore();
+}
+
+bool viaTouchesCopperLayer(const eda::Via& via, eda::LayerId layer) {
+    if (via.fromLayer == layer || via.toLayer == layer)
+        return true;
+    return (via.fromLayer == eda::kTopCopper && via.toLayer == eda::kBottomCopper)
+           || (via.fromLayer == eda::kBottomCopper && via.toLayer == eda::kTopCopper);
+}
+
+QString pinNetKey(const QString& refdes, int pinNumber) {
+    return refdes + QLatin1Char('#') + QString::number(pinNumber);
+}
+
+// 取点击处已有的网络：优先焊盘引脚（经网络表），其次已有过孔、走线。
+QString netAtPoint(const eda::Board& board, const eda::FootprintResolver& resolver,
+                   QPointF point, eda::LayerId layer) {
+    QHash<QString, QString> pinNet;
+    for (const eda::Net& net : board.nets) {
+        for (const eda::PinRef& pin : net.pins)
+            pinNet.insert(pinNetKey(pin.refdes, pin.pinNumber), net.name);
+    }
+    if (resolver && !pinNet.isEmpty()) {
+        QVector<eda::LayerId> copperLayers;
+        for (const eda::BoardLayer& boardLayer : board.layers) {
+            if (boardLayer.type == eda::BoardLayerType::Copper)
+                copperLayers.append(boardLayer.id);
+        }
+        QHash<QString, eda::Footprint> cache;
+        for (const eda::Instance& instance : board.instances) {
+            auto cached = cache.find(instance.footprintId);
+            if (cached == cache.end()) {
+                const auto resolved = resolver(instance.footprintId);
+                if (!resolved.status.ok || !resolved.value.has_value())
+                    continue;
+                cached = cache.insert(instance.footprintId, *resolved.value);
+            }
+            const eda::Footprint& footprint = *cached;
+            for (const eda::Pin& pin : footprint.pins) {
+                const eda::Pad* pad = footprint.findPad(pin.padId);
+                if (!pad)
+                    continue;
+                if (!eda::padCopperLayers(*pad, instance.side, copperLayers).contains(layer))
+                    continue;
+                if (eda::distancePointToPad(point, *pad, instance.pos, instance.rotationDeg,
+                                            instance.side) > kNetHitToleranceMil)
+                    continue;
+                const QString net = pinNet.value(pinNetKey(instance.refdes, pin.number));
+                if (!net.isEmpty())
+                    return net;
+            }
+        }
+    }
+    for (const eda::Via& via : board.vias) {
+        if (via.net.isEmpty() || !viaTouchesCopperLayer(via, layer))
+            continue;
+        if (std::hypot(point.x() - via.pos.x(), point.y() - via.pos.y())
+            <= via.diameter / 2.0 + kNetHitToleranceMil)
+            return via.net;
+    }
+    for (const eda::Track& track : board.tracks) {
+        if (track.net.isEmpty() || track.layerId != layer)
+            continue;
+        for (qsizetype i = 0; i + 1 < track.points.size(); ++i) {
+            if (eda::distancePointToSegment(point, track.points[i], track.points[i + 1])
+                <= track.width / 2.0 + kNetHitToleranceMil)
+                return track.net;
+        }
+    }
+    return {};
 }
 }
 
@@ -65,6 +141,20 @@ void PlaceTool::mousePress(const ToolEvent& event) {
         return;
     eda::InstanceLayoutOptions options;
     options.origin = event.worldMil;
+    bool hasInstanceSelection = false;
+    for (const ObjectRef& ref : document->selection()) {
+        if (ref.type != ObjectType::Instance)
+            continue;
+        hasInstanceSelection = true;
+        for (qsizetype i = 0; i < after.instances.size(); ++i) {
+            if (after.instances[i].refdes == ref.refdes && !options.instanceIndices.contains(int(i)))
+                options.instanceIndices.append(int(i));
+        }
+    }
+    if (hasInstanceSelection && options.instanceIndices.isEmpty()) {
+        document->showStatus(QStringLiteral("选中的实例已不存在"));
+        return;
+    }
     const auto result = eda::layoutInstances(after, m_resolver, options);
     if (!result.status) {
         document->showStatus(result.status.message);
@@ -79,7 +169,8 @@ void PlaceTool::mousePress(const ToolEvent& event) {
         commit(std::move(after), QStringLiteral("自动摆放"));
 }
 
-RouteTool::RouteTool(eda::OrthoMode mode) : m_mode(mode) {}
+RouteTool::RouteTool(eda::OrthoMode mode, eda::FootprintResolver resolver)
+    : m_mode(mode), m_resolver(std::move(resolver)) {}
 
 void RouteTool::activate(DocumentContext* context) {
     BoardTool::activate(context);
@@ -88,6 +179,7 @@ void RouteTool::activate(DocumentContext* context) {
         m_initialLayer = m_layer;
     }
     m_start.reset();
+    m_net.clear();
     m_before.reset();
     m_session = {};
 }
@@ -148,6 +240,7 @@ void RouteTool::mousePress(const ToolEvent& event) {
     m_layer = document->activeLayer();
     if (!m_start) {
         m_start = m_cursor = event.worldMil;
+        m_net = netAtPoint(m_session, m_resolver, event.worldMil, m_layer);
         document->requestRepaint();
         return;
     }
@@ -161,6 +254,7 @@ void RouteTool::mousePress(const ToolEvent& event) {
     eda::Track track;
     track.id = m_session.allocateTrackId();
     track.layerId = m_layer;
+    track.net = m_net;
     track.points = points;
     const auto status = m_session.insertTrack(track);
     if (!status) {
@@ -207,6 +301,7 @@ void RouteTool::placeVia() {
     via.diameter = 44.0;
     via.fromLayer = m_layer;
     via.toLayer = target;
+    via.net = m_net;
     const auto status = m_session.insertVia(via);
     if (!status) {
         document->showStatus(status.message);
@@ -267,6 +362,7 @@ void RouteTool::paintOverlay(QPainter* painter, const CanvasView& view) const {
 
 void RouteTool::cancel() {
     m_start.reset();
+    m_net.clear();
     m_before.reset();
     m_session = {};
     if (document)
@@ -284,6 +380,8 @@ eda::LayerId ViaTool::alternateCopperLayer() const {
     return -1;
 }
 
+ViaTool::ViaTool(eda::FootprintResolver resolver) : m_resolver(std::move(resolver)) {}
+
 void ViaTool::mousePress(const ToolEvent& event) {
     if (event.button != Qt::LeftButton || !document || !copperLayer())
         return;
@@ -300,6 +398,7 @@ void ViaTool::mousePress(const ToolEvent& event) {
     via.diameter = 44.0;
     via.fromLayer = document->activeLayer();
     via.toLayer = target;
+    via.net = netAtPoint(after, m_resolver, event.worldMil, document->activeLayer());
     const auto status = after.insertVia(via);
     if (!status) {
         document->showStatus(status.message);

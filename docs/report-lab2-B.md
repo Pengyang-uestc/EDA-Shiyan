@@ -130,7 +130,7 @@ Board 修改同样使用快照命令 `ReplaceBoardCommand`，保留 Track/Via/Po
 ctest --test-dir build --output-on-failure
 ```
 
-结果：18 个套件全部通过，其中 `b_gui` 19 个业务用例通过（另有 `initTestCase` 入口）。
+结果：18 个套件全部通过，其中 `b_gui` 25 个业务用例通过（另有 `initTestCase` 入口）。
 
 ---
 
@@ -145,7 +145,7 @@ ctest --test-dir build --output-on-failure
 | 图 3 | 自动摆放：两个实例不重叠且在板框内 | ![图 3 自动摆放](images/b-workflow/03-auto-layout.png) |
 | 图 4 | Z_V 正交走线预览（虚线为 U1.1 到拐点的路径） | ![图 4 Z_V 走线预览](images/b-workflow/04-z-route.png) |
 | 图 5 | 顶层走线 → 过孔换底层 → U2.2 提交后连通检查通过，右侧新建覆铜 | ![图 5 跨层布线、连通与覆铜](images/b-workflow/05-copper-pour.png) |
-| 图 6 | DRC 列表：5 条间距违规，含演示加入的 `TRACK_TRACK_CLEARANCE` | ![图 6 DRC 结果](images/b-workflow/06-drc-results.png) |
+| 图 6 | DRC 列表：1 条故意加入的 `TRACK_TRACK_CLEARANCE`（实测 4.500 / 要求 7.874 mil） | ![图 6 DRC 结果](images/b-workflow/06-drc-results.png) |
 | 图 7 | 保存 `.brd` 后重载：实例、走线、过孔、覆铜一致 | ![图 7 保存并重载](images/b-workflow/07-save-reload.png) |
 
 数据结果：
@@ -153,7 +153,7 @@ ctest --test-dir build --output-on-failure
 - 层组面板默认 3 组/7 层，标准层/组保护生效，组与层的增删改可撤销。
 - 导入网表后连通检查显示 N001 未连通（2 个物理分量）；提交顶层走线 + 过孔 + 底层走线后显示“所有网络单连通，没有短路”。
 - 保存并重载后板级信息仍为 2 个实例、2 条走线、1 个过孔、1 个覆铜。
-- 图 6 共 5 条违规：其中 2 条 `PAD_TRACK_CLEARANCE`（未写 net 的已布走线与 N001 焊盘 U1.1、U2.2 接触）和 2 条 `VIA_TRACK_CLEARANCE`（未写 net 的过孔与上下两段走线端点相接）来自 `RouteTool` 生成的走线/过孔没有写入 net 标签、DRC 不把空网络按同网跳过；1 条 `TRACK_TRACK_CLEARANCE` 是演示时人为加入的冲突走线。`c_drc` 套件直接构造带 net 的走线，不存在前 4 条。
+- 图 6 只有 1 条 `TRACK_TRACK_CLEARANCE`（实测 4.500 / 要求 7.874 mil），是演示时人为加入的未分配网络冲突走线；已布走线与过孔从起点焊盘继承了 `N001`，不再产生 PAD_TRACK/VIA_TRACK 零间距误报。
 
 ---
 
@@ -163,11 +163,13 @@ ctest --test-dir build --output-on-failure
 
 **占位服务不能长期留在主路径。** 把 C 的制造校验接入保存流程后，错误能定位到具体焊盘；层模型接入后，面板不再自己拼组名。B 只处理交互和角色映射，规则与层数据保持单一来源。
 
-**工具会话要可回滚。** `RouteTool` 一开始只做单段走线，无法跨层；改成在临时 Board 上累积多段走线和过孔、结束时一次提交后，撤销语义自然正确，预览也能直接画临时结果。`PlaceTool` 以点击位置为布局原点，每次触发都用 `layoutInstances` 对全部实例重新做规则网格布局，只改 `Instance.pos`，重复触发会重新排列、不保留手工布局。
+**工具会话要可回滚。** `RouteTool` 一开始只做单段走线，无法跨层；改成在临时 Board 上累积多段走线和过孔、结束时一次提交后，撤销语义自然正确，预览也能直接画临时结果。`PlaceTool` 以点击位置为布局原点：没有选中实例时用 `layoutInstances` 对全部实例重新做规则网格布局，选中实例时只重排选中实例并保持其余实例原位；只改 `Instance.pos`，重复触发会重新排列、不保留手工布局。
+
+**起点决定网络。** 布线工具早先生成的走线/过孔没有 net 标签，DRC 会把它们与接触焊盘报成零间距；后来在 `RouteTool`/`ViaTool` 中注入 `FootprintResolver`，起点落在焊盘或既有走线/过孔上时按焊盘引脚→网络表继承网络，既消除了误报，也让 DRC 能正确按同网/异网判定。
 
 **测试要覆盖行为而不是控件存在。** 隐藏层框选、网表导入后的保存有效性、过孔与多段走线一次撤销，只有行为测试才暴露问题。截图自动化也反过来迫使我们把界面结论做成可重复输出。
 
-**未解决的限制。** 布线工具生成的走线和过孔目前没有按接触焊盘回填 net 标签，因此自带 DRC 会把它们与同网焊盘报成零间距违规；后续可在 `RouteTool::finishRoute` 中按端点焊盘所属网络补齐，或由 C 的 DRC 对未分配网络提供忽略选项。
+**仍保留的边界。** 若布线起点不在任何带网络的对象上（例如空白铜皮），走线/过孔仍保持未分配网络，DRC 会按异网对待；当前 GUI 没有给走线/过孔直接改 net 的入口，需要从焊盘或已有同网对象起笔。
 
 ---
 
@@ -177,6 +179,7 @@ ctest --test-dir build --output-on-failure
 |---|---|---|---|---|---|
 | 2026-11-16 | Claude Code | B 集成任务 B-1～B-9 | 移植 `a12cffd`、两级层树、DRC/连通面板、ViaTool、四种布线模式、`--screenshot-dir` | 逐项核对服务角色和对象定位，逐张检查截图 | `ctest 18/18`，`b_gui` 19 用例 |
 | 2026-12-27 | Claude Code | 改进工作流截图、补 B 报告 | 截图流程提交真实跨层走线并运行真实 DRC；补两份 B 报告正文 | 核对截图内容与正文数据，记录未回填 net 的限制 | `eda_gui --screenshot-dir`，`ctest 18/18` |
+| 2026-12-29 | Claude Code | 完善剩余缺口 | 走线/过孔网络继承、选中实例摆放、模板菜单、库筛选、实例/覆铜属性编辑 | 核对网络继承与属性命令、重生成截图与测试 | `ctest 18/18`，`b_gui` 25 用例 |
 
 > 2026-11-02、11-09 的早期画布/工具开发记录见仓库 B 的历史提交与旧版 `EDA-Shiyan-B-实验二/docs/`；当时的工具与提示词以 B 本人记录为准。详细记录见仓库 `docs/ai-log.md` 与 `docs/B-实现与验收.md`。
 

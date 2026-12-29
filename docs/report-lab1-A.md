@@ -141,7 +141,7 @@ ctest --test-dir build --output-on-failure
 | 图 2 | `examples/footprints/example.fp` 内容（样例文件渲染图）：`EDA-FP 1` 文件头、pad/pin/silk 记录 | ![图 2 EDA-FP 1 文件记录](images/a-lab1/02-fp-format.png) |
 | 图 3 | GUI 元件库面板读取 `EDA-LIB 1` 索引（界面截图）：显示 `example` 与导入的 `TC-03 库演示` | ![图 3 元件库面板](images/c-cases/tc-03-library-import.png) |
 
-图 1、图 2 由 `eda_core_demo` 的实际 stdout 与 `example.fp` 原文渲染为图片（非终端窗口截图）；图 3 为 GUI 实际运行截图。
+图 1、图 2 由 `eda_core_demo` 的实际 stdout 与 `example.fp` 原文渲染为图片（非终端窗口截图），可用 `python scripts/render_report_images.py` 重新生成；图 3 为 GUI 实际运行截图。
 
 数据结果：
 

@@ -43,3 +43,12 @@
 - `RouteTool`/`ViaTool` 生成的走线和过孔当前不写 net 标签，DRC 按未分配网络比较；`LayerService::renameGroup` 与层组 ID 1..3 保留为接口增量。
 
 2026-12-29：新增 `eda_gui --screenshot-cases <目录>`，生成 TC-01A/03/09/10 的 16 张用例截图；`LibraryPanel` 的筛选框增加对象名 `librarySearchEdit`（只影响自动化定位，不改变筛选逻辑）。
+
+2026-12-29：完善界面与交互缺口（`fix/final-gaps-2`）。
+
+- `eda::InstanceLayoutOptions` 新增 `QVector<int> instanceIndices`：为空时 `layoutInstances` 保持原行为重排全部实例；非空时只重排这些下标的实例，结果 `positions` 仍与 `board.instances` 等长，未选中的实例保持原坐标；非法或重复下标返回失败。
+- `RouteTool` 构造签名改为 `RouteTool(OrthoMode mode = HV, FootprintResolver resolver = {})`，`ViaTool` 新增 `ViaTool(FootprintResolver resolver = {})`；`render/board_tools.cpp` 的 `netAtPoint` 优先由起点焊盘（引脚→网络表）确定网络，其次取起点处已有过孔、走线的网络；生成的走线/过孔写入该 net，起点不在带网络对象上时仍为空。新增 `b_gui` 用例 `routeToolAssignsPadNet`、`viaToolAssignsPadNet`。
+- `MainWindow` 文件菜单新增模板新建动作：`templateDip8Action`、`templateDip16Action`、`templateRadAction`、`templateAxialAction`，分别调用 `makeDip8/16Footprint`、`makeRad01Footprint`、`makeAxial04Footprint`。
+- `LibraryPanel` 的 `QSortFilterProxyModel` 改为子类筛选，同时匹配显示名称、ID 与名称字段；`librarySearchEdit` 对象名保持不变。
+- `PropertyPanel` 新增信号 `instanceEditRequested(refdes, rotationDeg, side)` 与 `pourEditRequested(id, net, clearance, priority)`，并在板模式选中单个实例/覆铜时显示“实例属性”“覆铜属性”组；`MainWindow::applyInstanceEdit`/`applyPourEdit` 通过 `ReplaceBoardCommand` 提交，覆铜字段经 `CopperPourService::setNet/setClearance/setPriority` 校验。新增 `b_gui` 用例 `propertyPanelEditsInstanceAndPour`。
+- `--screenshot-dir` 的 DRC 演示冲突走线改为未分配网络（`net` 为空），使图 6 只保留 1 条人为 `TRACK_TRACK_CLEARANCE`；走线/过孔因继承焊盘 `N001` 不再产生 PAD_TRACK/VIA_TRACK 误报。

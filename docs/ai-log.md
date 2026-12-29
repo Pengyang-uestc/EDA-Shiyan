@@ -61,3 +61,10 @@
 - 生成内容：`eda_gui --screenshot-cases` 截图入口（独立临时库，不改 AppData）与 16 张 TC-01A/03/09/10 用例截图（`docs/images/c-cases/`）；`librarySearchEdit` 对象名便于自动筛选；重写 `report-lab1-A.md`、`report-lab2-A.md` 并生成 4 张演示/文件证据图；`test-plan.md` 升至 v2.2。
 - 人工修改（AI 审查后修订）：用例截图改用临时库并重置 TC-03 画面、补状态栏提示；修正 A 报告中未引用焊盘校验规则与几何用例归属；注明证据图是渲染图。
 - 验证：干净重建后 `ctest 18/18`，272 个业务测试函数；`eda_core_demo`/`eda_board_demo` 实际运行输出与截图一致。
+
+## 2026-12-29 · C 完善剩余缺口
+
+- 工具：Claude Code。请求：补齐除 A/B 报告身份字段之外的全部剩余不足（文档口径、功能缺口、验证与仓库卫生）。
+- 生成内容：走线/过孔从起点焊盘继承网络；`PlaceTool` 选中实例时只摆放选中实例（`layout_service` 增加 `instanceIndices`）；文件菜单“从模板新建”；库筛选匹配显示名或 ID；属性面板实例旋转/板面与覆铜网络/间距/优先级编辑；对应 `b_gui`/`c_layout_service` 用例 7 个；同步更新 README、A/B/C 模块文档、测试计划 v2.3、B/C 实验二报告、接口变更记录与验证记录，并重生成工作流与用例截图。
+- 人工修改（AI 审查后修订）：冲突走线改为未分配网络避免 `validateBoardStructure` 拒绝；首次构建补齐 `core/geometry.h` 与 `core/board.h` 包含并消除 Qt 6.11 `invalidateFilter` 弃用警告；TC 证据行按现有截图逐条对齐，明确未另存哪些截图。
+- 验证：MSVC 19.44 + Qt 6.11.1 x64 Release 构建 0 警告，`ctest 18/18`，279 个业务测试函数；原生平台重新生成截图。
