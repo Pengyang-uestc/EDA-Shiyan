@@ -1,12 +1,14 @@
 # 测试计划
 
-> 状态：v2.1，2026-12-27
+> 状态：v2.2，2026-12-29
 > 负责人：C（执行主责），B 负责 GUI 测试与截图，A 负责 core/网表测试数据和构建验证
 > 适用范围：根工程（实验一封装编辑器 + 实验二 PCB 编辑器）；覆盖 A/B/C 三人的 18 个 Qt Test 套件和手工集成路径
 
 v2.0 相对 v1.0 的变化：按拍平后的根工程更新构建与测试命令、套件清单和用例数；补充 DRC/连通/覆铜/层组/网表/布局/服务适配用例；把 GUI 尚未提供的入口列为已知缺口，避免用例写成“无法执行”。
 
 v2.1 相对 v2.0 的变化：PR #14 已于 2026-12-27 合并到 `integration/eda@7b63f2c`，把“PR #14 后可用”的标注改为现状；套件数更新为 272 个业务函数（`b_gui` 19、`c_layer_service` 11）；补充 `--screenshot-dir`、`--screenshot-lab1` 截图入口和实验一/二报告截图；修正构建脚本参数说明和 TC-04 层组步骤。
+
+v2.2 相对 v2.1 的变化：新增 `--screenshot-cases` 截图入口并补齐 TC-01A、TC-03、TC-09、TC-10 的界面证据（`docs/images/c-cases/` 16 张）；TC-01B 复用 `c-lab1/01-dip8-template.png`；A 组两份报告重写并补截图；验收出口中的手工证据缺口清零（B 身份字段仍待本人填写）。
 
 ---
 
@@ -30,7 +32,7 @@ v2.1 相对 v2.0 的变化：PR #14 已于 2026-12-27 合并到 `integration/eda
 | 构建入口 | 手动原地构建见下方 cmake 流程；源码路径含中文时可用 `scripts\build.ps1 -QtRoot D:/Qt/6.11.1/msvc2022_64 -Toolchain MSVC`（脚本把源码复制到新的纯 ASCII `WorkRoot` 中构建和测试，产物不在仓库 `build` 目录）。手动构建前先执行 `vcvars64.bat`，并保证 Qt 6.11.1 `bin` 在 PATH |
 | 单元测试 | `build/` 下 `ctest --test-dir build --output-on-failure`；测试进程也需要 Qt `bin` 在 PATH，否则会报 0xc0000135/127 |
 | GUI 测试 | `b_gui`、`c_services` 由 CMake 设置 `QT_QPA_PLATFORM=offscreen`，可在无桌面环境运行 |
-| 集成测试 | 运行 `eda_gui`，手工操作 + `--screenshot <path>` 单张截图、`--screenshot-dir <目录>` 生成 7 张实验二工作流截图、`--screenshot-lab1 <目录>` 生成 4 张实验一截图；后两者需在 Windows 原生平台运行（`offscreen` 下中文字体显示为方框） |
+| 集成测试 | 运行 `eda_gui`，手工操作 + `--screenshot <path>` 单张截图、`--screenshot-dir <目录>` 生成 7 张实验二工作流截图、`--screenshot-lab1 <目录>` 生成 4 张实验一截图、`--screenshot-cases <目录>` 生成 16 张 TC-01A/03/09/10 用例截图；后三者需在 Windows 原生平台运行（`offscreen` 下中文字体显示为方框） |
 
 手动流程（在已执行 `vcvars64.bat` 且 Qt `bin` 在 PATH 的会话里，产物在仓库 `build/`）：
 
@@ -46,6 +48,7 @@ ctest --test-dir build --output-on-failure
 build\eda_gui.exe --screenshot docs\images\tc-xx.png
 build\eda_gui.exe --screenshot-dir docs\images\b-workflow
 build\eda_gui.exe --screenshot-lab1 docs\images\c-lab1
+build\eda_gui.exe --screenshot-cases docs\images\c-cases
 ```
 
 测试数据：
@@ -126,7 +129,7 @@ ctest --test-dir build --output-on-failure
 |---|---|
 | 封装：新建/打开/示例、线/弧/矩形/多边形/文字、焊盘/引脚/安装孔、焊盘属性编辑、保存 .fp、库搜索/导入/删除 | 已有 |
 | 板：打开示例、导入网表、自动摆放、HV/VH/Z_H/Z_V 正交走线、布线会话内放孔换层、独立过孔工具、覆铜（未分配网络、默认 10 mil）、层组/层增删改、DRC/连通面板及对象定位、保存/重载 | 已有（PR #14） |
-| 截图入口：`--screenshot`、`--screenshot-dir`（7 张工作流）、`--screenshot-lab1`（4 张实验一） | 已有 |
+| 截图入口：`--screenshot`、`--screenshot-dir`（7 张工作流）、`--screenshot-lab1`（4 张实验一）、`--screenshot-cases`（16 张 TC 证据） | 已有 |
 | 从模板新建 DIP-8/RAD/AXIAL | **无 GUI 入口**，模板只供测试、库夹具和实验一截图入口使用 |
 | 板模式放置安装孔 | **无工具**，板模型也没有安装孔/禁布区 |
 | 覆铜网络/间距编辑、覆铜顶点编辑、实例 side/rotation 编辑、板框创建、自动布线 | **未实现**（自动布线为加分项，报告里只写算法理解） |
@@ -148,7 +151,8 @@ ctest --test-dir build --output-on-failure
   8. 保存为 `.fp` 文件，再通过库面板的“导入”把该文件加入库；
   9. 关闭后重新打开该文件。
 - **预期**：五种图元都存在且位置正确；栅格吸附生效；2 个 `PadId`、2 个 `Pin.padId` 引用完整；无校验错误。**丝印线宽在 GUI 中只能在创建时设定，打开后没有改线宽入口**，线宽保持由 `tst_core` 的文件往返覆盖。
-- **证据**：绘制完成、属性面板（焊盘字段）、导入后库列表、重载后四张截图；`EDA-FP 1` 文件头截图。
+- **自动化执行**：`eda_gui --screenshot-cases docs/images/c-cases` 构造 `tc01a_demo`（线、弧、矩形、多边形、文本五种丝印 + 2 焊盘/引脚）装入编辑器，再走真实保存、`importFile` 导入库和 `loadFootprint` 重载路径；未逐笔模拟鼠标绘制，吸附行为由 `b_gui` 的 `snappingAndSessions` 覆盖。
+- **证据**：`tc-01a-primitives.png`（五种图元 + 焊盘/引脚）、`tc-01a-pad-properties.png`（焊盘属性面板）、`tc-01a-library-imported.png`（导入后库列表）、`tc-01a-reloaded.png`（重载后）、`tc-01a-fp-header.png`（`EDA-FP 1` 文件头）、`tc-01a-silk-10.png`/`tc-01a-silk-15.png`（线宽 10/15 mil）。
 - **关联**：`validateFootprint`、`core/footprint_io`、B 的绘图工具、C 的保存闸门。
 
 ### TC-01B DIP-8 模板往返
@@ -159,7 +163,7 @@ ctest --test-dir build --output-on-failure
   2. 保存到临时库并重载；
   3. 逐项对比坐标、钻孔、阻焊、间距、丝印。
 - **预期**：8 个 `PadId` 稳定；坐标与 `footprint-spec.md` 一致；重载后无差异；无校验错误。
-- **证据**：套件输出；如后续增加模板入口，再补保存前/重载后两张界面截图。
+- **证据**：`docs/images/c-lab1/01-dip8-template.png`（`--screenshot-lab1` 把 DIP-8 模板装入封装编辑器）+ 套件输出；GUI 仍无“从模板新建”菜单项，因此只提供这一张展示图。
 - **关联**：`FootprintTemplates`、`validateFootprint`、`core/footprint_io`。
 
 ### TC-02 非法钻孔被拦截
@@ -178,13 +182,14 @@ ctest --test-dir build --output-on-failure
 
 - **前置**：库中至少两个封装（内置 `example` + 手工导入的一个）。
 - **步骤**：
-  1. 在库面板输入筛选词，确认列表按名称/ID 过滤；
+  1. 在库面板输入筛选词，确认列表按封装名称过滤（当前实现只匹配显示名称，不匹配 ID）；
   2. 用封装编辑器新建一个封装，保存为 `.fp`；
   3. 在库面板点“导入”，选择该 `.fp`，列表出现新条目；
   4. 删除一个封装，取消一次，再确认删除；
   5. 再次筛选已删除的条目。
 - **预期**：筛选结果正确；取消删除不改变库；确认删除后列表和索引同步；再次筛选为空。
-- **证据**：库面板三张截图（筛选、取消、删除后）。
+- **自动化执行**：`eda_gui --screenshot-cases` 在独立临时库上运行，直接调用库服务 `save` 添加 `tc03_demo`、调用 `deleteLibraryFootprint` 触发真实确认弹窗并分别点“否/是”；筛选文字通过库面板筛选框输入，未走“导入”文件选择对话框和树选中删除按钮。
+- **证据**：`tc-03-library-filter.png`（筛选 `TC` 只显示 `TC-03 库演示`）、`tc-03-library-import.png`（导入后列表）、`tc-03-delete-cancel.png`（确认框，取消）、`tc-03-library-after-cancel.png`（取消后仍在）、`tc-03-delete-confirm.png`（确认删除）、`tc-03-library-deleted.png`（删除后筛选为空）。
 - **关联**：`LocalLibraryService`、`ILibraryService`、`EDA-LIB 1`。GUI 没有“保存到库”，入库统一走“导入 `.fp`”。
 
 ### TC-04 层组与激活层
@@ -264,7 +269,7 @@ ctest --test-dir build --output-on-failure
   2. 检查包围盒是否重叠、是否越界；
   3. 撤销，确认恢复原位。
 - **预期**：4 个实例不重叠、全部在板框内、按行优先排列；撤销恢复原坐标。
-- **证据**：布局前后截图；状态栏提示。板模式属性面板只显示层/实例/走线数量摘要，不显示实例坐标。
+- **证据**：`tc-09-layout-before.png`（4 个实例重叠）、`tc-09-layout-after.png`（2×2 网格、不越出 2400×1400 板框）；状态栏提示。板模式属性面板只显示层/实例/走线数量摘要，不显示实例坐标。
 - **关联**：`gridLayout`、`layoutInstances`、`PlaceTool`、`ReplaceBoardCommand`。
 
 ### TC-10 安装孔与禁布区
@@ -274,8 +279,8 @@ ctest --test-dir build --output-on-failure
   1. 在封装模式放置安装孔，钻孔 125 mil，金属化关闭，禁布区 50 mil；
   2. 保存封装并重载，确认字段不变；
   3. 安装孔的越界和间距规则由 `footprint_validation`/`c_pad_geometry` 覆盖。
-- **预期**：安装孔完整落在封装包围盒内；重载后钻孔、金属化、禁布区不变。**板模型没有安装孔和禁布区，`board_validation`/`drc` 也没有 keepout 规则**，因此本用例不声称板级禁布区已实现。
-- **证据**：封装模式安装孔属性截图 + 套件输出。
+- **预期**：安装孔完整落在封装包围盒内；重载后钻孔、金属化、禁布区不变。**板模型没有安装孔和禁布区，`board_validation`/`drc` 也没有 keepout 规则**，因此本用例不声称板级禁布区已实现。当前属性面板没有安装孔字段编辑入口，添加动作使用默认值 125 mil / 非金属化 / 禁布 50 mil，字段值由套件覆盖。
+- **证据**：`docs/images/c-cases/tc-10-mounting-hole.png`（封装模式画布显示安装孔外环、钻孔和禁布虚线圈）+ 套件输出。
 - **关联**：`MountingHole`、`validateFootprint`、`instanceBounds`。
 
 ---
@@ -318,11 +323,11 @@ ctest --test-dir build --output-on-failure
 
 必须全部满足：
 
-1. `ctest 18/18` 套件通过，0 失败；当前基线 `integration/eda@7b63f2c` 为 18 个套件、272 个业务测试函数（另有 `b_gui` 1 个 `initTestCase` 入口）。
-2. 手工用例证据：TC-01A、TC-02 由 `docs/images/c-lab1/` 4 张截图覆盖；TC-04、TC-05、TC-06、TC-07、TC-08 由 `docs/images/b-workflow/` 7 张工作流截图覆盖；TC-03、TC-09 仍需补手工截图；TC-01B、TC-10 用套件输出并写明 GUI 缺口。
+1. `ctest 18/18` 套件通过，0 失败；当前 `main`（套件计数基线同 `integration/eda@7b63f2c`）为 18 个套件、272 个业务测试函数（另有 `b_gui` 1 个 `initTestCase` 入口）。
+2. 手工用例证据：TC-01A、TC-01B、TC-02 由 `docs/images/c-lab1/`（4 张）与 `docs/images/c-cases/`（TC-01A 7 张）覆盖；TC-03、TC-09、TC-10 由 `docs/images/c-cases/` 共 16 张覆盖；TC-04、TC-05、TC-06、TC-07、TC-08 由 `docs/images/b-workflow/` 7 张工作流截图覆盖。TC-01B/TC-10 仍按套件输出补充无 GUI 入口的字段级验证。
 3. Release 构建一次，无新增警告；Debug 可选。
 4. 保存/载入 round-trip 无字段丢失。
-5. 报告截图：C 的实验一 4 张（`docs/images/c-lab1/`）、实验二 7 张（`docs/images/b-workflow/`）已补齐；B 的两份报告复用对应截图，身份信息待 B 本人填写。
+5. 报告截图：A 两份报告（`a-lab1`/`a-lab2` 各 2 张 + 复用 1 张）、C 两份报告（`c-lab1` 4 张、`b-workflow` 7 张）、B 两份报告（复用 4 + 7 张）均已补齐；A、B 报告的身份信息待本人填写。
 6. 已知缺陷清单里没有“阻断/严重”未修复项。
 
 时间不足时的保底顺序：TC-01A → TC-02 → TC-03 → TC-08 → TC-06 → TC-05 → TC-04 → TC-09 → TC-07 → TC-10。TC-07 和 TC-10 可以降级为“一张截图 + 套件输出 + 说明”，但不能完全无证据。
@@ -333,19 +338,19 @@ ctest --test-dir build --output-on-failure
 
 | PPT 要求 | 用例 | 证据 |
 |---|---|---|
-| 实验一 UI、按钮、绘图区 | TC-01A | 主窗口截图 |
-| 线/弧/矩形/多边形/文本 | TC-01A | 五种图元各一张截图 |
-| 复合图形构成封装、栅格对齐 | TC-01A | 组合图元 + 吸附前后 |
-| 焊盘/引脚：形状、钻孔、阻焊、间距 | TC-01A、TC-02 | 属性面板 + 拦截提示 |
-| 引脚/过孔工具 | TC-01A、TC-06 | 引脚放置截图；via 链见 `b-workflow/05-copper-pour.png` 与 `b_gui` |
-| 安装孔 | TC-10 | 封装模式截图 + 套件输出（板级禁布区未实现） |
-| 丝印线宽 | TC-01A | 创建时分别用 10/15 mil 绘制两张图；打开后可读不可改，往返保持由 `tst_core` 覆盖 |
+| 实验一 UI、按钮、绘图区 | TC-01A | `c-lab1/01-dip8-template.png`、`c-cases/tc-01a-primitives.png` |
+| 线/弧/矩形/多边形/文本 | TC-01A | `c-cases/tc-01a-primitives.png`（五种图元同框） |
+| 复合图形构成封装、栅格对齐 | TC-01A | 组合图元见 `tc-01a-primitives.png`；吸附由 `b_gui` 的 `snappingAndSessions` 覆盖 |
+| 焊盘/引脚：形状、钻孔、阻焊、间距 | TC-01A、TC-02 | `c-cases/tc-01a-pad-properties.png`、`c-lab1/02-pad-properties.png`、`c-lab1/03-invalid-drill.png` |
+| 引脚/过孔工具 | TC-01A、TC-06 | `c-cases/tc-01a-primitives.png`（2 焊盘 + 2 引脚）；via 链见 `b-workflow/05-copper-pour.png` 与 `b_gui` |
+| 安装孔 | TC-10 | `c-cases/tc-10-mounting-hole.png` + 套件输出（板级禁布区未实现） |
+| 丝印线宽 | TC-01A | `c-cases/tc-01a-silk-10.png`/`tc-01a-silk-15.png`（线宽 10/15 mil）；打开后可读不可改，往返保持由 `tst_core` 覆盖 |
 | 封装保存/载入、库管理 | TC-01A、TC-03 | 重载对比、库面板 |
 | 工业标准封装 | 规格表 | `footprint-spec.md` |
 | 层组管理 | TC-04 | `b-workflow/01-layer-tree.png`（层组树）+ `b_gui`/`c_layer_service` |
 | 板框 | TC-08、TC-09 | 矩形板框（2400×1400）；多边形/凹形板框由内存用例覆盖 |
 | 组织元件、走线、过孔 | TC-06、TC-08 | 板文件对比 |
-| 多元件简单布局 | TC-09 | 布局前后 |
+| 多元件简单布局 | TC-09 | `c-cases/tc-09-layout-before.png`、`tc-09-layout-after.png` |
 | 引脚电气连接 | TC-05、TC-06 | 网表 + 连通状态 |
 | 覆铜绘制与管理 | TC-07 | 覆铜截图 + `c_copper_pour` 输出（GUI 无网络/间距编辑） |
 | 覆铜避让 | TC-07 | `b-workflow/06-drc-results.png`（DRC 列表）；覆铜网络/间距由 `c_copper_pour`/`c_drc` 覆盖 |
@@ -364,5 +369,6 @@ ctest --test-dir build --output-on-failure
 | 2026-11-16 | C | `ctest`（B 集成分支 rebase 到 `795a633`） | 18/18 套件通过 | PR #14 | 含 B 扩展后的 `b_gui`，合并前基线 |
 | 2026-12-05 | C | 文档与套件核对 | 本文更新为 v2.0 | 本文 | 按当前根工程重写路径/清单，未改代码 |
 | 2026-12-27 | C | PR #14 审核与合并；截图与报告收尾 | MSVC 构建 18/18，272 个业务函数；7 + 4 张截图重新生成 | `docs/images/b-workflow/`、`docs/images/c-lab1/`、`docs/report-lab*-{B,C}.md` | PR #14 合并到 `integration/eda@7b63f2c`；本文更新为 v2.1 |
+| 2026-12-29 | C | 新增 `--screenshot-cases`；补 TC-01A/03/09/10 截图；重写 A 两份报告并补截图 | 16 张用例截图；A 报告 2+2 张证据图；`ctest` 18/18 | `docs/images/c-cases/`、`docs/images/a-lab1/`、`docs/images/a-lab2/`、`docs/report-lab{1,2}-A.md` | 本文更新为 v2.2，验收出口手工证据补齐 |
 
-截图命名：实验二工作流截图为 `docs/images/b-workflow/01-layer-tree.png` 到 `07-save-reload.png`（`--screenshot-dir` 生成）；实验一截图为 `docs/images/c-lab1/01-dip8-template.png` 到 `04-save-reload.png`（`--screenshot-lab1` 生成）；其余手工截图放 `docs/images/`，按 `tc编号-内容-a/b.png` 命名。两套自动截图需在 Windows 原生平台运行，`offscreen` 下中文显示为方框。
+截图命名：实验二工作流截图为 `docs/images/b-workflow/01-layer-tree.png` 到 `07-save-reload.png`（`--screenshot-dir` 生成）；实验一截图为 `docs/images/c-lab1/01-dip8-template.png` 到 `04-save-reload.png`（`--screenshot-lab1` 生成）；TC 用例截图为 `docs/images/c-cases/tc-*.png`（`--screenshot-cases` 生成）；A 报告证据图为 `docs/images/a-lab1/`、`docs/images/a-lab2/`（由 `eda_core_demo`/`eda_board_demo` 实际输出与样例文件渲染）。三套自动截图需在 Windows 原生平台运行，`offscreen` 下中文显示为方框。

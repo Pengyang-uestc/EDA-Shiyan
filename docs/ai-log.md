@@ -54,3 +54,10 @@
 - 生成内容：`--screenshot-lab1` 截图入口与 4 张实验一截图；改进 `--screenshot-dir` 为真实跨层布线 + 真实 DRC 并重新生成 7 张截图；补 C 两份报告截图、新建 B 两份报告正文、更新 `docs/B-实现与验收.md` 与 `docs/test-plan.md` v2.1。
 - 人工修改（AI 审查后修订）：图 6 零间距违规分 PAD_TRACK/VIA_TRACK 两类说明；修正构建脚本参数；`PlaceTool` 与拾取范围措辞；重载后状态栏提示；冲突走线命令成功检查；删除无依据的早期 B AI 记录行。
 - 验证：PR #14 在 `D:\EDA-Shiyan-B2` 干净构建 MSVC 19.44 + Qt 6.11.1 x64 Release，`ctest 18/18`，272 个业务测试函数；合并提交 `7b63f2c`；两套截图用原生平台重新生成并逐张检查。
+
+## 2026-12-29 · C 补齐手工证据与 A 报告
+
+- 工具：Claude Code。请求：除 B 两份报告身份字段外，补齐剩余手工证据、A 报告正文与截图等不足。
+- 生成内容：`eda_gui --screenshot-cases` 截图入口（独立临时库，不改 AppData）与 16 张 TC-01A/03/09/10 用例截图（`docs/images/c-cases/`）；`librarySearchEdit` 对象名便于自动筛选；重写 `report-lab1-A.md`、`report-lab2-A.md` 并生成 4 张演示/文件证据图；`test-plan.md` 升至 v2.2。
+- 人工修改（AI 审查后修订）：用例截图改用临时库并重置 TC-03 画面、补状态栏提示；修正 A 报告中未引用焊盘校验规则与几何用例归属；注明证据图是渲染图。
+- 验证：干净重建后 `ctest 18/18`，272 个业务测试函数；`eda_core_demo`/`eda_board_demo` 实际运行输出与截图一致。

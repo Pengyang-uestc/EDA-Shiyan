@@ -41,3 +41,5 @@
 - `eda_gui --screenshot-dir <目录>`：一次生成 7 张实验二工作流截图（加载示例板 → 导入网表 → 连通检查 → 自动摆放 → Z_V 预览 → 真实跨层布线 → 覆铜 → 真实 DRC → 保存重载），需 Windows 原生平台。
 - `eda_gui --screenshot-lab1 <目录>`：一次生成 4 张实验一截图（DIP-8 模板、焊盘属性、非法钻孔拦截、保存重载）。
 - `RouteTool`/`ViaTool` 生成的走线和过孔当前不写 net 标签，DRC 按未分配网络比较；`LayerService::renameGroup` 与层组 ID 1..3 保留为接口增量。
+
+2026-12-29：新增 `eda_gui --screenshot-cases <目录>`，生成 TC-01A/03/09/10 的 16 张用例截图；`LibraryPanel` 的筛选框增加对象名 `librarySearchEdit`（只影响自动化定位，不改变筛选逻辑）。
