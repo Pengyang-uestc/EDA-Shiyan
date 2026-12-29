@@ -62,6 +62,7 @@ ctest --test-dir build --output-on-failure
 ```powershell
 .\build\eda_gui.exe --screenshot-dir docs\images\b-workflow
 .\build\eda_gui.exe --screenshot-lab1 docs\images\c-lab1
+.\build\eda_gui.exe --screenshot-cases docs\images\c-cases
 ```
 
 ## 数据层与对接

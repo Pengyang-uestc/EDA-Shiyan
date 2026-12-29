@@ -38,6 +38,7 @@ class MainWindow : public QMainWindow {
     bool runConnectivityCheck();
     bool captureWorkflowScreenshots(const QString& directory);
     bool captureLab1Screenshots(const QString& directory);
+    bool captureCaseScreenshots(const QString& directory);
 
   protected:
     void closeEvent(QCloseEvent* event) override;

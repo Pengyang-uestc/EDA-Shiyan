@@ -60,3 +60,8 @@
 - Ninja 完成 131 步，生成 `eda_gui.exe`；`ctest` 18/18 套件通过（3.13 秒，含 offscreen 的 `b_gui`）。业务测试函数共 272 个（`b_gui` 19、`c_layer_service` 11、`c_services` 6）。
 - `eda_gui --screenshot-dir` 在 Windows 原生平台生成 7 张实验二工作流截图，`--screenshot-lab1` 生成 4 张实验一截图，对应 `docs/images/b-workflow/`、`docs/images/c-lab1/`；`offscreen` 下中文字体显示为方框，截图需原生平台运行。
 - 已知限制：`RouteTool`/`ViaTool` 生成的走线与过孔未回填 net 标签，DRC 会按未分配网络与接触对象报零间距违规；实验二报告图 6 已说明。
+
+## 2026-12-29 手工证据补齐后的验证
+
+- 在 `docs/final-gaps` 分支（基于 `main@6129703`）改动截图入口与库筛选框对象名后，MSVC 19.44 + Qt 6.11.1 x64 Release 增量构建通过，`ctest 18/18` 套件通过，业务测试函数仍为 272 个。
+- `eda_gui --screenshot-cases` 使用独立临时库生成 16 张 TC-01A/03/09/10 截图，不读写用户 AppData 元件库；退出后临时库自动清理。
