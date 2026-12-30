@@ -49,7 +49,7 @@
 - 基于 `integration/eda@e782ec8`，使用 Windows、MSVC 19.44.35229（v143）、Qt 6.11.1 MSVC x64、Ninja 和 Release 配置。在新的 ASCII 路径执行 `scripts/build.ps1 -Toolchain MSVC`。
 - 全量构建完成 125 步，生成 `eda_gui.exe`。CTest 17/17 套件通过，耗时 4.55 秒，包含 offscreen 的 `b_gui`。脚本把测试临时文件放在构建工作目录，避免默认临时目录的保存失败。
 - `eda_board_demo` 成功加载完整样例及板格式文档中的最小板。独立 GUI 截图命令在当前环境超时，GUI 验证证据为 `b_gui` 套件。
-- 此结果覆盖整合基线。B 的 `a12cffd` 根路径移植完成后，需要在合并候选上重新跑全套。
+- 此结果覆盖整合基线。B 的 `a12cffd` 根路径移植已在 PR #14 完成，后续合并候选继续按全量 CTest 验收。
 
 随后在合并 C 交付后的 `integration/eda@caf516b` 上，从新目录使用同一套 MSVC、Qt 及 Release 配置重跑。Ninja 完成 131 步，CTest 18/18 套件通过（4.74 秒）。新增的第 18 套件为 `c_services`。本次基线仍早于 B 的根路径移植。
 
@@ -59,7 +59,7 @@
 - Windows 11、MSVC 19.44（v143）、Qt 6.11.1 MSVC 2022 x64、Ninja、Release，在干净目录原地 cmake 配置并全量构建。
 - Ninja 完成 131 步，生成 `eda_gui.exe`；`ctest` 18/18 套件通过（3.13 秒，含 offscreen 的 `b_gui`）。业务测试函数共 272 个（`b_gui` 19、`c_layer_service` 11、`c_services` 6）。
 - `eda_gui --screenshot-dir` 在 Windows 原生平台生成 7 张实验二工作流截图，`--screenshot-lab1` 生成 4 张实验一截图，对应 `docs/images/b-workflow/`、`docs/images/c-lab1/`；`offscreen` 下中文字体显示为方框，截图需原生平台运行。
-- 已知限制：`RouteTool`/`ViaTool` 生成的走线与过孔未回填 net 标签，DRC 会按未分配网络与接触对象报零间距违规；实验二报告图 6 已说明。
+- 历史限制：当时 `RouteTool`/`ViaTool` 生成的走线与过孔未回填 net 标签。该问题已在 2026-12-29 的 PR #20 修复，当前从带网络起点创建的走线/过孔会继承网络；无网络起点仍保持未分配。
 
 ## 2026-12-29 手工证据补齐后的验证
 
